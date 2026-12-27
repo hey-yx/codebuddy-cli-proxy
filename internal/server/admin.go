@@ -93,7 +93,8 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 			totalCredits += v.Credits.Remain
 		}
 	}
-	dayStart := time.Now().Truncate(24 * time.Hour).Unix()
+	nowCN := time.Now().In(cnTZ)
+	dayStart := time.Date(nowCN.Year(), nowCN.Month(), nowCN.Day(), 0, 0, 0, 0, cnTZ).Unix()
 	var reqToday, errToday int
 	for _, l := range logs {
 		if l.Time >= dayStart {
@@ -107,7 +108,8 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"version":                 Version,
 		"cliVersion":              protocol.CLIVersion,
 		"sdkVersion":              protocol.SDKVersion,
-		"nodeVersion":             protocol.NodeVersion,
+		"nodeVersion":             s.pool.NodeVersion(),
+		"transportMode":           s.pool.TransportMode(),
 		"listenAddr":              cfg.ListenAddr,
 		"defaultRealm":            cfg.DefaultRealm,
 		"scheduleMode":            cfg.ScheduleMode,
@@ -115,6 +117,9 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"maxConcurrentPerAccount": cfg.MaxConcurrentPerAccount,
 		"restrictionHoldSeconds":  cfg.RestrictionHoldSeconds,
 		"cnChatUpstream":          cfg.CNChatUpstream,
+		"deviceTokenFile":         cfg.DeviceTokenFile,
+		"deviceTokenIntl":         cfg.DeviceTokenIntl,
+		"deviceTokenStatus":       s.pool.DeviceTokenStatus(),
 		"panelPasswordDefault":    cfg.PanelPasswordDefault,
 		"accountsTotal":           len(views),
 		"accountsReady":           readyCount,
@@ -189,6 +194,38 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":       true,
+		"accounts": s.pool.Views(),
+	})
+}
+
+func (s *Server) handleCleanupAccounts(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Statuses []string `json:"statuses"`
+	}
+	if r.Body != nil {
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			writeJSONError(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+			return
+		}
+	}
+	if len(body.Statuses) == 0 {
+		body.Statuses = []string{"revoked", "expired", "banned"}
+	}
+	allowed := make([]string, 0, len(body.Statuses))
+	for _, st := range body.Statuses {
+		switch strings.ToLower(strings.TrimSpace(st)) {
+		case "revoked", "expired", "banned":
+			allowed = append(allowed, strings.ToLower(strings.TrimSpace(st)))
+		default:
+			writeJSONError(w, http.StatusBadRequest, "invalid_status", "仅支持清理 revoked / expired / banned 状态账号")
+			return
+		}
+	}
+	removed := s.pool.DeleteByStatuses(allowed)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"deleted":  len(removed),
+		"uids":     removed,
 		"accounts": s.pool.Views(),
 	})
 }
@@ -268,7 +305,7 @@ func (s *Server) handleTestAccount(w http.ResponseWriter, r *http.Request) {
 		"stream":     true,
 	}
 	start := time.Now()
-	resp, err := s.doUpstreamChat(ctx, acc, s.cfg.Snapshot().CNChatUpstream, payload, "probe-"+acc.UID, protocol.NewHexID(16))
+	resp, _, err := s.doUpstreamChat(ctx, acc, s.cfg.Snapshot().CNChatUpstream, payload, "probe-"+acc.UID, protocol.UUIDv7Hex())
 	if err != nil {
 		s.pool.NoteError(acc.UID, err.Error())
 		writeJSONError(w, http.StatusBadGateway, "test_failed", err.Error())
@@ -280,11 +317,11 @@ func (s *Server) handleTestAccount(w http.ResponseWriter, r *http.Request) {
 		updated, rErr := s.pool.Refresh(ctx, acc.UID, true)
 		if rErr != nil {
 			s.pool.NoteError(acc.UID, rErr.Error())
-			writeJSONError(w, http.StatusUnauthorized, "test_failed", "上游返回 401 且自动刷新失败: "+rErr.Error())
+			writeJSONError(w, http.StatusBadGateway, "test_failed", "上游返回 401 且自动刷新失败: "+rErr.Error())
 			return
 		}
 		acc = updated
-		resp, err = s.doUpstreamChat(ctx, acc, s.cfg.Snapshot().CNChatUpstream, payload, "probe-"+acc.UID, protocol.NewHexID(16))
+		resp, _, err = s.doUpstreamChat(ctx, acc, s.cfg.Snapshot().CNChatUpstream, payload, "probe-"+acc.UID, protocol.UUIDv7Hex())
 		if err != nil {
 			s.pool.NoteError(acc.UID, err.Error())
 			writeJSONError(w, http.StatusBadGateway, "test_failed", err.Error())
@@ -299,22 +336,29 @@ func (s *Server) handleTestAccount(w http.ResponseWriter, r *http.Request) {
 		} else {
 			s.pool.NoteError(acc.UID, shortErr(string(raw)))
 		}
-		writeJSONError(w, resp.StatusCode, "test_failed", shortErr(string(raw)))
+		outStatus := resp.StatusCode
+		if outStatus == http.StatusUnauthorized {
+			outStatus = http.StatusBadGateway
+		}
+		writeJSONError(w, outStatus, "test_failed", shortErr(string(raw)))
 		return
 	}
-	out, pt, ct, aErr := aggregateSSE(resp.Body, model)
+	out, u, aErr := aggregateSSE(resp.Body, model)
 	latency := time.Since(start).Milliseconds()
 	s.pool.NoteSuccess(acc.UID, model)
 	s.recordRequest(RequestLog{
-		Model:            model,
-		Realm:            acc.Realm,
-		UID:              acc.UID,
-		AccountName:      acc.Nickname,
-		Status:           http.StatusOK,
-		LatencyMs:        latency,
-		PromptTokens:     pt,
-		CompletionTokens: ct,
-		Stream:           false,
+		Model:               model,
+		Realm:               acc.Realm,
+		UID:                 acc.UID,
+		AccountName:         acc.Nickname,
+		Status:              http.StatusOK,
+		LatencyMs:           latency,
+		PromptTokens:        u.PromptTokens,
+		CompletionTokens:    u.CompletionTokens,
+		CachedTokens:        u.CachedTokens,
+		CacheCreationTokens: u.CacheCreationTokens,
+		ReasoningTokens:     u.ReasoningTokens,
+		Stream:              false,
 	})
 	if aErr != nil {
 		writeJSONError(w, http.StatusBadGateway, "test_failed", aErr.Error())
@@ -344,8 +388,12 @@ func (s *Server) handleClearHold(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request) {
+	logs := s.snapshotRequests()
+	if len(logs) > listRequestLimit {
+		logs = logs[:listRequestLimit]
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"requests": s.snapshotRequests(),
+		"requests": logs,
 	})
 }
 
@@ -550,6 +598,12 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	if patch.NewPanelPassword != nil {
 		s.revokeOtherSessions(r)
 	}
+	var devStatus store.DeviceTokenStatus
+	if patch.DeviceTokenFile != nil || patch.DeviceTokenIntl != nil {
+		devStatus = s.pool.ReloadDeviceToken()
+	} else {
+		devStatus = s.pool.DeviceTokenStatus()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":                      true,
 		"defaultRealm":            cfg.DefaultRealm,
@@ -558,6 +612,17 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		"maxConcurrentPerAccount": cfg.MaxConcurrentPerAccount,
 		"restrictionHoldSeconds":  cfg.RestrictionHoldSeconds,
 		"cnChatUpstream":          cfg.CNChatUpstream,
+		"deviceTokenFile":         cfg.DeviceTokenFile,
+		"deviceTokenIntl":         cfg.DeviceTokenIntl,
+		"deviceTokenStatus":       devStatus,
 		"panelPasswordDefault":    cfg.PanelPasswordDefault,
+	})
+}
+
+func (s *Server) handleReloadDeviceToken(w http.ResponseWriter, r *http.Request) {
+	st := s.pool.ReloadDeviceToken()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                true,
+		"deviceTokenStatus": st,
 	})
 }

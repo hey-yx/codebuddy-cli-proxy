@@ -22,27 +22,40 @@ const (
 	Version           = "0.1.0"
 	sessionCookieName = "ccp_session"
 	sessionTTL        = 7 * 24 * time.Hour
-	maxRequestLogs    = 200
+	maxRequestLogs    = 2000
+	listRequestLimit  = 200
 )
 
 type RequestLog struct {
-	ID               string `json:"id"`
-	Time             int64  `json:"time"`
-	Model            string `json:"model"`
-	Realm            string `json:"realm"`
-	UID              string `json:"uid"`
-	AccountName      string `json:"accountName"`
-	Status           int    `json:"status"`
-	LatencyMs        int64  `json:"latencyMs"`
-	PromptTokens     int    `json:"promptTokens"`
-	CompletionTokens int    `json:"completionTokens"`
-	Stream           bool   `json:"stream"`
-	Error            string `json:"error,omitempty"`
+	ID                  string `json:"id"`
+	Time                int64  `json:"time"`
+	Model               string `json:"model"`
+	Realm               string `json:"realm"`
+	UID                 string `json:"uid"`
+	AccountName         string `json:"accountName"`
+	Status              int    `json:"status"`
+	LatencyMs           int64  `json:"latencyMs"`
+	TTFTMs              int64  `json:"ttftMs,omitempty"`
+	PromptTokens        int    `json:"promptTokens"`
+	CompletionTokens    int    `json:"completionTokens"`
+	CachedTokens        int    `json:"cachedTokens,omitempty"`
+	CacheCreationTokens int    `json:"cacheCreationTokens,omitempty"`
+	ReasoningTokens     int    `json:"reasoningTokens,omitempty"`
+	Stream              bool   `json:"stream"`
+	Error               string `json:"error,omitempty"`
 }
 
 type loginAttempt struct {
 	fails       int
 	windowStart int64
+}
+
+type convState struct {
+	convID          string
+	contextWindowID string
+	stepIndex       int
+	lastMsgID       string
+	updatedAt       int64
 }
 
 type Server struct {
@@ -56,6 +69,8 @@ type Server struct {
 	sessions map[string]int64
 	failMu   sync.Mutex
 	fails    map[string]*loginAttempt
+	convMu   sync.Mutex
+	convs    map[string]*convState
 	logMu    sync.RWMutex
 	logPath  string
 	logs     []RequestLog
@@ -70,6 +85,7 @@ func New(cfg *config.Manager, pool *store.Pool, webFS fs.FS) *Server {
 		started:  time.Now().Unix(),
 		sessions: make(map[string]int64),
 		fails:    make(map[string]*loginAttempt),
+		convs:    make(map[string]*convState),
 		logs:     make([]RequestLog, 0, maxRequestLogs),
 	}
 	s.registerRoutes()
@@ -92,6 +108,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/admin/overview", s.requireAdmin(s.handleOverview))
 	s.mux.HandleFunc("GET /api/admin/accounts", s.requireAdmin(s.handleListAccounts))
 	s.mux.HandleFunc("POST /api/admin/accounts/import", s.requireAdmin(s.handleImportAccounts))
+	s.mux.HandleFunc("POST /api/admin/accounts/cleanup", s.requireAdmin(s.handleCleanupAccounts))
 	s.mux.HandleFunc("PATCH /api/admin/accounts/{uid}", s.requireAdmin(s.handleUpdateAccount))
 	s.mux.HandleFunc("DELETE /api/admin/accounts/{uid}", s.requireAdmin(s.handleDeleteAccount))
 	s.mux.HandleFunc("POST /api/admin/accounts/{uid}/refresh", s.requireAdmin(s.handleRefreshAccount))
@@ -100,6 +117,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/admin/hold/clear", s.requireAdmin(s.handleClearHold))
 
 	s.mux.HandleFunc("GET /api/admin/requests", s.requireAdmin(s.handleListRequests))
+	s.mux.HandleFunc("GET /api/admin/stats", s.requireAdmin(s.handleUsageStats))
 	s.mux.HandleFunc("DELETE /api/admin/requests", s.requireAdmin(s.handleClearRequests))
 	s.mux.HandleFunc("GET /api/admin/models", s.requireAdmin(s.handleAdminModels))
 
@@ -114,6 +132,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("DELETE /api/admin/keys/{id}", s.requireAdmin(s.handleDeleteKey))
 
 	s.mux.HandleFunc("PATCH /api/admin/settings", s.requireAdmin(s.handleUpdateSettings))
+	s.mux.HandleFunc("POST /api/admin/settings/device-token/reload", s.requireAdmin(s.handleReloadDeviceToken))
 
 	if s.webFS != nil {
 		fileServer := http.FileServer(http.FS(s.webFS))
@@ -124,6 +143,8 @@ func (s *Server) registerRoutes() {
 			}
 			if r.URL.Path == "/" || r.URL.Path == "/index.html" {
 				w.Header().Set("Cache-Control", "no-store")
+			} else {
+				w.Header().Set("Cache-Control", "no-cache")
 			}
 			fileServer.ServeHTTP(w, r)
 		})
@@ -164,6 +185,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"ok":            true,
 		"version":       Version,
 		"cliVersion":    protocol.CLIVersion,
+		"transportMode": s.pool.TransportMode(),
+		"nodeVersion":   s.pool.NodeVersion(),
 		"accountsTotal": len(views),
 		"accountsReady": ready,
 		"holdCN":        s.pool.HoldRemaining("cn"),

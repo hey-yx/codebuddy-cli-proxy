@@ -56,6 +56,8 @@ type Config struct {
 	MaxConcurrentPerAccount int         `json:"maxConcurrentPerAccount"`
 	RestrictionHoldSeconds  int         `json:"restrictionHoldSeconds"`
 	CNChatUpstream          string      `json:"cnChatUpstream,omitempty"`
+	DeviceTokenFile         string      `json:"deviceTokenFile,omitempty"`
+	DeviceTokenIntl         bool        `json:"deviceTokenIntl,omitempty"`
 }
 
 type Manager struct {
@@ -104,6 +106,12 @@ func Load(dataDir string) (*Manager, bool, error) {
 	}
 	if envCN := strings.TrimSpace(os.Getenv("CCP_CN_CHAT_UPSTREAM")); envCN != "" {
 		m.cfg.CNChatUpstream = strings.TrimRight(envCN, "/")
+	}
+	if envDTFile := strings.TrimSpace(os.Getenv("CCP_DEVICE_TOKEN_FILE")); envDTFile != "" {
+		m.cfg.DeviceTokenFile = envDTFile
+	}
+	if envDTIntl := strings.ToLower(strings.TrimSpace(os.Getenv("CCP_DEVICE_TOKEN_INTL"))); envDTIntl == "1" || envDTIntl == "true" || envDTIntl == "yes" {
+		m.cfg.DeviceTokenIntl = true
 	}
 
 	if created || len(m.cfg.APIKeys) == 0 || m.cfg.PanelPasswordHash == "" {
@@ -174,6 +182,7 @@ func normalizeConfig(cfg Config) Config {
 		cfg.ProxySlots = []ProxySlot{}
 	}
 	cfg.CNChatUpstream = strings.TrimRight(strings.TrimSpace(cfg.CNChatUpstream), "/")
+	cfg.DeviceTokenFile = strings.TrimSpace(cfg.DeviceTokenFile)
 	return cfg
 }
 
@@ -522,6 +531,8 @@ type SettingsPatch struct {
 	MaxConcurrentPerAccount *int    `json:"maxConcurrentPerAccount,omitempty"`
 	RestrictionHoldSeconds  *int    `json:"restrictionHoldSeconds,omitempty"`
 	CNChatUpstream          *string `json:"cnChatUpstream,omitempty"`
+	DeviceTokenFile         *string `json:"deviceTokenFile,omitempty"`
+	DeviceTokenIntl         *bool   `json:"deviceTokenIntl,omitempty"`
 	NewPanelPassword        *string `json:"newPanelPassword,omitempty"`
 }
 
@@ -570,6 +581,21 @@ func (m *Manager) UpdateSettings(p SettingsPatch) (Config, error) {
 			return Config{}, errors.New("CNChatUpstream 须为 https:// 地址")
 		}
 		m.cfg.CNChatUpstream = u
+	}
+	if p.DeviceTokenFile != nil {
+		fp := strings.TrimSpace(*p.DeviceTokenFile)
+		if fp != "" {
+			if len(fp) > 512 || strings.ContainsAny(fp, "\r\n\x00") {
+				return Config{}, errors.New("deviceTokenFile 路径格式非法")
+			}
+			if !filepath.IsAbs(fp) {
+				return Config{}, errors.New("deviceTokenFile 须为绝对路径")
+			}
+		}
+		m.cfg.DeviceTokenFile = fp
+	}
+	if p.DeviceTokenIntl != nil {
+		m.cfg.DeviceTokenIntl = *p.DeviceTokenIntl
 	}
 	if p.NewPanelPassword != nil {
 		pw := strings.TrimSpace(*p.NewPanelPassword)

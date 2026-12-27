@@ -11,9 +11,14 @@ import (
 func TestBuildChatHeadersCLI2192(t *testing.T) {
 	h := BuildChatHeaders(ChatHeaderParams{
 		Realm:       "cn",
+		Domain:      "www.codebuddy.cn",
 		UID:         "u-linux",
 		AccessToken: "tok-123",
+		NodeVersion: "v24.19.0",
 	})
+	if h.Get("X-Domain") != "www.codebuddy.cn" {
+		t.Fatalf("expected session domain www.codebuddy.cn preserved verbatim, got %q", h.Get("X-Domain"))
+	}
 	if h.Get("User-Agent") != "CLI/2.192.0 CodeBuddy/2.192.0" {
 		t.Fatalf("bad UA: %q", h.Get("User-Agent"))
 	}
@@ -26,11 +31,23 @@ func TestBuildChatHeadersCLI2192(t *testing.T) {
 	if h.Get("X-Client-Platform") != "linux" || h.Get("X-Client-Product") != "CodeBuddy" || h.Get("X-Client-Version") != "2.192.0" {
 		t.Fatalf("bad X-Client-* headers")
 	}
-	if h.Get("X-Private-Data") != "false" {
-		t.Fatalf("personal account should default X-Private-Data=false")
+	if h.Get("X-Private-Data") != "" {
+		t.Fatalf("personal account should omit X-Private-Data by default, got %q", h.Get("X-Private-Data"))
 	}
 	if got := h["x-stainless-os"]; len(got) != 1 || got[0] != "Linux" {
 		t.Fatalf("expected wire lowercase x-stainless-os=Linux, got %v", got)
+	}
+	if got := h["x-stainless-runtime-version"]; len(got) != 1 || got[0] != "v24.19.0" {
+		t.Fatalf("expected x-stainless-runtime-version=v24.19.0, got %v", got)
+	}
+	if conv := h.Get("X-Conversation-ID"); len(conv) != 36 || conv[14] != '7' {
+		t.Fatalf("expected UUIDv7 X-Conversation-ID, got %q", conv)
+	}
+	if turn := h.Get("X-Conversation-Request-ID"); len(turn) != 32 || turn[12] != '7' {
+		t.Fatalf("expected 32-char UUIDv7Hex X-Conversation-Request-ID, got %q", turn)
+	}
+	if msg := h.Get("X-Conversation-Message-ID"); len(msg) != 32 || msg[12] != '7' {
+		t.Fatalf("expected 32-char UUIDv7Hex X-Conversation-Message-ID, got %q", msg)
 	}
 	if h.Get("X-Device-Token") != "" || h.Get("X-Device-Token-Error") != "" {
 		t.Fatalf("linux profile must emit neither Turing header")
@@ -56,14 +73,25 @@ func TestBuildChatHeadersCLI2192(t *testing.T) {
 	}
 }
 
-func TestBuildRefreshAndBillingHeaders(t *testing.T) {
+func TestBuildRefreshBillingAndSessionHeaders(t *testing.T) {
+	if got := RefreshBase("cn", "www.codebuddy.cn", ""); got != "https://www.codebuddy.cn" {
+		t.Fatalf("RefreshBase should pin to session domain, got %q", got)
+	}
+	if got := RefreshBase("cn", "www.codebuddy.cn", "http://127.0.0.1:9999/"); got != "http://127.0.0.1:9999" {
+		t.Fatalf("RefreshBase should respect cnOverride, got %q", got)
+	}
+
 	rh := BuildRefreshHeaders(RefreshHeaderParams{
 		Realm:          "cn",
+		Domain:         "www.codebuddy.cn",
 		UID:            "u-1",
 		RefreshToken:   "rt-1",
 		ClientPlatform: "macos",
 	})
-	if rh.Get("User-Agent") != "CLI/2.192.0" || rh.Get("X-Client-Platform") != "macos" || rh.Get("X-Device-Token-Error") != "-100005" {
+	if rh.Get("X-Domain") != "www.codebuddy.cn" {
+		t.Fatalf("refresh X-Domain should preserve www.codebuddy.cn, got %q", rh.Get("X-Domain"))
+	}
+	if rh.Get("User-Agent") != "CodeBuddy/2.192.0 CLI/2.192.0" || rh.Get("X-Client-Platform") != "macos" || rh.Get("X-Device-Token-Error") != "-100005" {
 		t.Fatalf("bad macos refresh headers: %v", rh)
 	}
 	if rh.Get("Accept-Encoding") != "gzip" {
@@ -77,12 +105,16 @@ func TestBuildRefreshAndBillingHeaders(t *testing.T) {
 
 	bh := BuildBillingHeaders(BillingHeaderParams{
 		Realm:          "cn",
+		Domain:         "www.codebuddy.cn",
 		UID:            "u-1",
 		AccessToken:    "tok-1",
 		ClientPlatform: "linux",
 	})
-	if bh.Get("User-Agent") != "CLI/2.192.0" || bh.Get("X-Client-Platform") != "linux" {
-		t.Fatalf("bad billing headers")
+	if bh.Get("X-Domain") != "www.codebuddy.cn" {
+		t.Fatalf("billing X-Domain should preserve www.codebuddy.cn, got %q", bh.Get("X-Domain"))
+	}
+	if bh.Get("User-Agent") != "CodeBuddy/2.192.0 CLI/2.192.0" || bh.Get("X-Client-Platform") != "linux" {
+		t.Fatalf("bad billing headers: %v", bh)
 	}
 	if bh.Get("Accept-Encoding") != "gzip" {
 		t.Fatalf("billing header must request Accept-Encoding: gzip, got %q", bh.Get("Accept-Encoding"))
@@ -90,17 +122,53 @@ func TestBuildRefreshAndBillingHeaders(t *testing.T) {
 	if bh.Get("X-Device-Id") != "" || bh.Get("Origin") != "" {
 		t.Fatalf("billing must not carry X-Device-Id or Origin")
 	}
+
+	sr := BuildSessionReportHeaders(SessionHeaderParams{
+		Realm:          "cn",
+		Domain:         "www.codebuddy.cn",
+		UID:            "u-1",
+		AccessToken:    "tok-1",
+		ClientPlatform: "linux",
+		DeviceID:       "dev-uuid-1",
+		DeviceName:     "my box",
+	})
+	if sr.Get("X-Device-Id") != "dev-uuid-1" || sr.Get("X-Channel-Device-Id") != "dev-uuid-1" {
+		t.Fatalf("session report must carry device id headers, got %v", sr)
+	}
+	if sr.Get("X-Device-Name") != "my%20box" {
+		t.Fatalf("session report must encode device name like encodeURIComponent, got %q", sr.Get("X-Device-Name"))
+	}
+
+	hb := BuildSessionHeartbeatHeaders(SessionHeaderParams{
+		Realm:          "cn",
+		Domain:         "www.codebuddy.cn",
+		UID:            "u-1",
+		AccessToken:    "tok-1",
+		ClientPlatform: "linux",
+		DeviceID:       "dev-uuid-1",
+		DeviceName:     "my box",
+	})
+	for _, forbidden := range []string{"X-Device-Id", "X-Channel-Device-Id", "X-Device-Name"} {
+		if hb.Get(forbidden) != "" {
+			t.Fatalf("session heartbeat must NOT carry %s", forbidden)
+		}
+	}
 }
 
 func TestBuildChatBodyGzipAndStrip(t *testing.T) {
-	raw, err := BuildChatBody(map[string]any{
+	raw, err := BuildChatBodyWithHarness(map[string]any{
 		"model":                  "deepseek-v4.1-flash",
 		"messages":               []any{map[string]any{"role": "user", "content": "hi"}},
 		"store":                  false,
 		"prompt_cache_retention": "24h",
 		"metadata":               map[string]any{"a": 1},
 		"reasoning_effort":       "high",
-	}, "2.192.0", "conv-1")
+	}, "2.192.0", HarnessMeta{
+		ConversationID:    "conv-1",
+		ContextWindowID:   "cw-1",
+		StepIndex:         2,
+		PreviousMessageID: "01a2b769f060779ca1896232cb83cb3d",
+	}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,9 +190,26 @@ func TestBuildChatBodyGzipAndStrip(t *testing.T) {
 		t.Fatalf("unexpected injected fields: %v", out)
 	}
 	ev, _ := out["extra_vars"].(map[string]any)
+	if ev["interactionType"] != "prompt" {
+		t.Fatalf("expected interactionType=prompt matching official CLI 2.192.0, got %v", ev["interactionType"])
+	}
 	hm, _ := ev["harnessMetadata"].(string)
-	if !strings.Contains(hm, `"harnessVersion":"2.192.0"`) {
-		t.Fatalf("missing harnessVersion in %s", hm)
+	if !strings.Contains(hm, `"harnessVersion":"2.192.0"`) ||
+		!strings.Contains(hm, `"stepIndex":2`) ||
+		!strings.Contains(hm, `"previous":{"conversationMessageId":"01a2b769f060779ca1896232cb83cb3d"}`) ||
+		!strings.Contains(hm, `"contextWindowId":"cw-1"`) {
+		t.Fatalf("unexpected harnessMetadata: %s", hm)
+	}
+
+	plain, err := BuildChatBodyWithHarness(map[string]any{
+		"model":    "deepseek-v4.1-flash",
+		"messages": []any{map[string]any{"role": "user", "content": "hi"}},
+	}, "2.192.0", HarnessMeta{ConversationID: "conv-1"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plain) == 0 || plain[0] != '{' {
+		t.Fatalf("expected uncompressed JSON when compress=false")
 	}
 }
 

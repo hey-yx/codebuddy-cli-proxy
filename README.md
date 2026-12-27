@@ -37,3 +37,8 @@ go build -o codebuddy-cli-proxy .
 | `CCP_DATA_DIR` | 持久化目录（`config.json` + `accounts/`） | `./data` |
 | `CCP_PANEL_PASSWORD` | 覆盖控制台登录密码 | 首次 `admin` |
 | `CCP_CN_CHAT_UPSTREAM` | 覆盖国内版上游 base | `https://copilot.tencent.com` |
+
+## 参考与致谢
+
+- **UI 参考**：WorkBuddy Manager
+- **内核反代运行参考**：WorkBuddy2 API-Hub（在此基础上完成了纯 CLI `2.192.0` 协议锁死、去桌面包袱与多号隔离等定制化开发）

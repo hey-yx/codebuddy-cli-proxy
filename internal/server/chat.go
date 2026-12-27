@@ -2,7 +2,6 @@ package server
 
 import (
 	"bufio"
-	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -92,7 +91,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	payload["model"] = upstreamModel
 
 	sessionKey := deriveSessionKey(r, payload)
-	turnRequestID := protocol.NewHexID(16)
+	turnRequestID := protocol.UUIDv7Hex()
 	tried := make(map[string]bool)
 	var lastErr string
 	lastStatus := http.StatusServiceUnavailable
@@ -118,7 +117,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		resp, err := s.doUpstreamChat(r.Context(), acc, cfg.CNChatUpstream, payload, sessionKey, turnRequestID)
+		resp, msgID, err := s.doUpstreamChat(r.Context(), acc, cfg.CNChatUpstream, payload, sessionKey, turnRequestID)
 		if err != nil {
 			release()
 			tried[acc.UID] = true
@@ -129,19 +128,43 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if resp.StatusCode == http.StatusUnauthorized && acc.RefreshToken != "" && !refreshed[acc.UID] {
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+			origRaw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 			_ = resp.Body.Close()
+			orig401 := shortErr(string(origRaw))
 			refreshed[acc.UID] = true
-			if _, rErr := s.pool.Refresh(r.Context(), acc.UID, true); rErr == nil {
+			updated, rErr := s.pool.Refresh(r.Context(), acc.UID, true)
+			if rErr != nil {
 				release()
-				attempt--
+				if errors.Is(rErr, store.ErrRevoked) {
+					errMsg := fmt.Sprintf("Token 已吊销 (12153)，已停手防连坐 [401: %s | refresh: %s]", orig401, rErr.Error())
+					s.recordRequest(RequestLog{
+						Model:       upstreamModel,
+						Realm:       realm,
+						UID:         acc.UID,
+						AccountName: acc.Nickname,
+						Status:      http.StatusUnauthorized,
+						LatencyMs:   time.Since(start).Milliseconds(),
+						Stream:      clientStream,
+						Error:       errMsg,
+					})
+					writeJSONError(w, http.StatusUnauthorized, "token_revoked", errMsg)
+					return
+				}
+				tried[acc.UID] = true
+				lastStatus = http.StatusUnauthorized
+				lastErr = fmt.Sprintf("上游返回 401 (%s) 且自动刷新失败: %s", orig401, rErr.Error())
 				continue
 			}
-			release()
-			tried[acc.UID] = true
-			lastErr = "上游返回 401 且自动刷新失败"
-			lastStatus = http.StatusUnauthorized
-			continue
+			acc = updated
+			resp, msgID, err = s.doUpstreamChat(r.Context(), acc, cfg.CNChatUpstream, payload, sessionKey, turnRequestID)
+			if err != nil {
+				release()
+				tried[acc.UID] = true
+				lastErr = err.Error()
+				lastStatus = http.StatusBadGateway
+				s.pool.NoteError(acc.UID, lastErr)
+				continue
+			}
 		}
 
 		if resp.StatusCode != http.StatusOK {
@@ -162,9 +185,26 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 					Status:      http.StatusForbidden,
 					LatencyMs:   time.Since(start).Milliseconds(),
 					Stream:      clientStream,
-					Error:       "11140 封禁，已立即停手防连坐",
+					Error:       fmt.Sprintf("风控封禁，已立即停手防连坐: %s", shortErr(errText)),
 				})
-				writeJSONError(w, http.StatusForbidden, "account_restricted", "上游风控封禁 (11140)，已停止换号并暂停该区域派发")
+				writeJSONError(w, http.StatusForbidden, "account_restricted", fmt.Sprintf("上游风控封禁，已停止换号并暂停该区域派发: %s", shortErr(errText)))
+				return
+			}
+			if store.IsChannelError(resp.StatusCode, errText) {
+				release()
+				s.recordRequest(RequestLog{
+					Model:       upstreamModel,
+					Realm:       realm,
+					UID:         acc.UID,
+					AccountName: acc.Nickname,
+					Status:      resp.StatusCode,
+					LatencyMs:   time.Since(start).Milliseconds(),
+					Stream:      clientStream,
+					Error:       fmt.Sprintf("渠道校验失败 (11-128): %s", shortErr(errText)),
+				})
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				w.WriteHeader(resp.StatusCode)
+				_, _ = w.Write(errRaw)
 				return
 			}
 			if resp.StatusCode == http.StatusPaymentRequired || strings.Contains(errText, `"14018"`) || strings.Contains(errText, `:14018`) {
@@ -178,6 +218,15 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				s.pool.NoteModelCooldown(acc.UID, upstreamModel, wait, errText)
 				release()
 				tried[acc.UID] = true
+				continue
+			}
+			if resp.StatusCode == http.StatusUnauthorized {
+				// No refresh token / already refreshed once: this account's credential is bad, fail over
+				// instead of leaking a 401 that clients would read as "invalid gateway API key".
+				s.pool.NoteError(acc.UID, lastErr)
+				release()
+				tried[acc.UID] = true
+				lastStatus = http.StatusBadGateway
 				continue
 			}
 			if resp.StatusCode >= 500 {
@@ -207,15 +256,16 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		// 200 OK
 		defer release()
 		defer resp.Body.Close()
+		s.advanceConvState(acc.UID, sessionKey, msgID)
 		s.pool.NoteSuccess(acc.UID, upstreamModel)
 
-		var pt, ct int
+		var usage usageStats
 		var streamErr error
 		if clientStream {
-			pt, ct, streamErr = streamSSEPassthrough(w, resp.Body)
+			usage, streamErr = streamSSEPassthrough(w, resp.Body, start)
 		} else {
 			var out map[string]any
-			out, pt, ct, streamErr = aggregateSSE(resp.Body, reqModel)
+			out, usage, streamErr = aggregateSSE(resp.Body, reqModel)
 			if streamErr == nil {
 				writeJSON(w, http.StatusOK, out)
 			} else {
@@ -232,16 +282,20 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.recordRequest(RequestLog{
-			Model:            upstreamModel,
-			Realm:            realm,
-			UID:              acc.UID,
-			AccountName:      acc.Nickname,
-			Status:           status,
-			LatencyMs:        time.Since(start).Milliseconds(),
-			PromptTokens:     pt,
-			CompletionTokens: ct,
-			Stream:           clientStream,
-			Error:            errMsg,
+			Model:               upstreamModel,
+			Realm:               realm,
+			UID:                 acc.UID,
+			AccountName:         acc.Nickname,
+			Status:              status,
+			LatencyMs:           time.Since(start).Milliseconds(),
+			TTFTMs:              usage.TTFTMs,
+			PromptTokens:        usage.PromptTokens,
+			CompletionTokens:    usage.CompletionTokens,
+			CachedTokens:        usage.CachedTokens,
+			CacheCreationTokens: usage.CacheCreationTokens,
+			ReasoningTokens:     usage.ReasoningTokens,
+			Stream:              clientStream,
+			Error:               errMsg,
 		})
 		return
 	}
@@ -260,18 +314,66 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	writeJSONError(w, lastStatus, "service_unavailable", lastErr)
 }
 
-func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverride string, payload map[string]any, sessionKey, turnRequestID string) (*http.Response, error) {
-	convID := protocol.DeriveConversationID(acc.UID, sessionKey)
-	bodyBytes, err := protocol.BuildChatBody(payload, acc.ClientVersion, convID)
+func (s *Server) getConvMeta(uid, sessionKey string) protocol.HarnessMeta {
+	key := strings.TrimSpace(uid) + "|" + strings.TrimSpace(sessionKey)
+	now := time.Now().Unix()
+	s.convMu.Lock()
+	defer s.convMu.Unlock()
+	if strings.TrimSpace(sessionKey) == "" {
+		cid := protocol.UUIDv7()
+		return protocol.HarnessMeta{
+			ConversationID:  cid,
+			ContextWindowID: protocol.ContextWindowID(cid),
+		}
+	}
+	st := s.convs[key]
+	if st == nil {
+		if len(s.convs) > 2048 {
+			clear(s.convs)
+		}
+		cid := protocol.UUIDv7()
+		st = &convState{
+			convID:          cid,
+			contextWindowID: protocol.ContextWindowID(cid),
+			updatedAt:       now,
+		}
+		s.convs[key] = st
+	}
+	st.updatedAt = now
+	return protocol.HarnessMeta{
+		ConversationID:    st.convID,
+		ContextWindowID:   st.contextWindowID,
+		StepIndex:         st.stepIndex,
+		PreviousMessageID: st.lastMsgID,
+	}
+}
+
+func (s *Server) advanceConvState(uid, sessionKey, msgID string) {
+	if strings.TrimSpace(sessionKey) == "" || strings.TrimSpace(msgID) == "" {
+		return
+	}
+	key := strings.TrimSpace(uid) + "|" + strings.TrimSpace(sessionKey)
+	s.convMu.Lock()
+	defer s.convMu.Unlock()
+	if st := s.convs[key]; st != nil {
+		st.stepIndex++
+		st.lastMsgID = msgID
+		st.updatedAt = time.Now().Unix()
+	}
+}
+
+func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverride string, payload map[string]any, sessionKey, turnRequestID string) (*http.Response, string, error) {
+	hm := s.getConvMeta(acc.UID, sessionKey)
+	msgID := protocol.UUIDv7Hex()
+	// Always build plain JSON here; DoRequest compresses via Node zlib.gzipSync
+	// when the Node bridge is active, or Go gzip when falling back to Go transport.
+	bodyBytes, err := protocol.BuildChatBodyWithHarness(payload, acc.ClientVersion, hm, false)
 	if err != nil {
-		return nil, err
+		return nil, msgID, err
 	}
 	url := protocol.UpstreamBase(acc.Realm, cnOverride) + protocol.ChatPath
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, err
-	}
-	req.Header = protocol.BuildChatHeaders(protocol.ChatHeaderParams{
+	devTok, _ := s.pool.ResolveDeviceToken(acc)
+	hdr := protocol.BuildChatHeaders(protocol.ChatHeaderParams{
 		Realm:          acc.Realm,
 		Domain:         acc.Domain,
 		UID:            acc.UID,
@@ -282,17 +384,15 @@ func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverr
 		ClientProduct:  acc.ClientProduct,
 		OS:             acc.OS,
 		Arch:           acc.Arch,
-		DeviceToken:    acc.DeviceToken,
-		ConversationID: convID,
+		NodeVersion:    s.pool.NodeVersion(),
+		DeviceToken:    devTok,
+		ConversationID: hm.ConversationID,
 		TurnRequestID:  turnRequestID,
+		MessageID:      msgID,
 	})
-	cl, err := s.pool.ClientFor(acc, 5*time.Minute)
+	resp, err := s.pool.DoRequestWithStyle(ctx, acc, http.MethodPost, url, hdr, bodyBytes, 5*time.Minute, true, true)
 	if err != nil {
-		return nil, err
-	}
-	resp, err := cl.Do(req)
-	if err != nil {
-		return nil, err
+		return nil, msgID, err
 	}
 	// Safely unwrap gzip-encoded upstream responses so 11140/error detection
 	// and SSE parsing never choke on compressed bytes when DisableCompression=true.
@@ -304,7 +404,7 @@ func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverr
 			resp.Header.Del("Content-Encoding")
 		}
 	}
-	return resp, nil
+	return resp, msgID, nil
 }
 
 type gzipCloseReader struct {
@@ -321,7 +421,95 @@ func (g *gzipCloseReader) Close() error {
 	return e2
 }
 
-func streamSSEPassthrough(w http.ResponseWriter, body io.Reader) (promptTokens, completionTokens int, err error) {
+type usageStats struct {
+	PromptTokens        int
+	CompletionTokens    int
+	CachedTokens        int
+	CacheCreationTokens int
+	ReasoningTokens     int
+	TTFTMs              int64
+}
+
+func intFromAny(v any) int {
+	switch n := v.(type) {
+	case float64:
+		if n > 0 {
+			return int(n)
+		}
+	case int:
+		if n > 0 {
+			return n
+		}
+	case json.Number:
+		if i, err := n.Int64(); err == nil && i > 0 {
+			return int(i)
+		}
+	}
+	return 0
+}
+
+func extractUsage(u map[string]any, dst *usageStats) {
+	if u == nil || dst == nil {
+		return
+	}
+	if n := intFromAny(u["prompt_tokens"]); n > 0 {
+		dst.PromptTokens = n
+	}
+	if n := intFromAny(u["completion_tokens"]); n > 0 {
+		dst.CompletionTokens = n
+	}
+	if n := intFromAny(u["cached_tokens"]); n > 0 {
+		dst.CachedTokens = n
+	}
+	if n := intFromAny(u["prompt_cache_hit_tokens"]); n > 0 {
+		dst.CachedTokens = n
+	}
+	if n := intFromAny(u["cache_read_input_tokens"]); n > 0 {
+		dst.CachedTokens = n
+	}
+	if n := intFromAny(u["cache_creation_input_tokens"]); n > 0 {
+		dst.CacheCreationTokens = n
+	}
+	if details, ok := u["prompt_tokens_details"].(map[string]any); ok {
+		if n := intFromAny(details["cached_tokens"]); n > 0 {
+			dst.CachedTokens = n
+		}
+		if n := intFromAny(details["cache_creation_tokens"]); n > 0 {
+			dst.CacheCreationTokens = n
+		}
+	}
+	if details, ok := u["completion_tokens_details"].(map[string]any); ok {
+		if n := intFromAny(details["reasoning_tokens"]); n > 0 {
+			dst.ReasoningTokens = n
+		}
+	}
+}
+
+func chunkHasDeltaContent(chunk map[string]any) bool {
+	choices, _ := chunk["choices"].([]any)
+	for _, chAny := range choices {
+		ch, ok := chAny.(map[string]any)
+		if !ok {
+			continue
+		}
+		delta, _ := ch["delta"].(map[string]any)
+		if delta == nil {
+			continue
+		}
+		if s, ok := delta["content"].(string); ok && s != "" {
+			return true
+		}
+		if s, ok := delta["reasoning_content"].(string); ok && s != "" {
+			return true
+		}
+		if tcs, ok := delta["tool_calls"].([]any); ok && len(tcs) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func streamSSEPassthrough(w http.ResponseWriter, body io.Reader, started time.Time) (usage usageStats, err error) {
 	flusher, _ := w.(http.Flusher)
 	headerSent := false
 	ensureSSEHeaders := func() {
@@ -348,24 +536,26 @@ func streamSSEPassthrough(w http.ResponseWriter, body io.Reader) (promptTokens, 
 			ensureSSEHeaders()
 			data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 			if data != "" && data != "[DONE]" {
-				var chunk struct {
-					Usage *struct {
-						PromptTokens     int `json:"prompt_tokens"`
-						CompletionTokens int `json:"completion_tokens"`
-					} `json:"usage"`
-				}
-				if json.Unmarshal([]byte(data), &chunk) == nil && chunk.Usage != nil {
-					if chunk.Usage.PromptTokens > 0 {
-						promptTokens = chunk.Usage.PromptTokens
+				var chunk map[string]any
+				if json.Unmarshal([]byte(data), &chunk) == nil && chunk != nil {
+					if usage.TTFTMs == 0 && !started.IsZero() && chunkHasDeltaContent(chunk) {
+						ms := time.Since(started).Milliseconds()
+						if ms < 1 {
+							ms = 1
+						}
+						usage.TTFTMs = ms
 					}
-					if chunk.Usage.CompletionTokens > 0 {
-						completionTokens = chunk.Usage.CompletionTokens
+					if u, ok := chunk["usage"].(map[string]any); ok {
+						extractUsage(u, &usage)
 					}
 				}
 			}
 			_, _ = io.WriteString(w, "data: "+data+"\n\n")
 			if flusher != nil {
 				flusher.Flush()
+			}
+			if data == "[DONE]" {
+				return usage, nil
 			}
 			continue
 		}
@@ -375,18 +565,21 @@ func streamSSEPassthrough(w http.ResponseWriter, body io.Reader) (promptTokens, 
 		}
 	}
 	if sErr := scanner.Err(); sErr != nil {
-		return promptTokens, completionTokens, sErr
+		if errors.Is(sErr, context.Canceled) && dataChunks > 0 && usage.PromptTokens > 0 {
+			return usage, nil
+		}
+		return usage, sErr
 	}
 	if dataChunks == 0 && len(nonDataLines) > 0 {
 		rawErr := strings.Join(nonDataLines, " ")
 		if looksLikeJSONError(rawErr) {
 			err := fmt.Errorf("上游在 200 响应中返回非 SSE 错误: %s", shortErr(rawErr))
 			writeJSONError(w, http.StatusBadGateway, "upstream_error", err.Error())
-			return promptTokens, completionTokens, err
+			return usage, err
 		}
 	}
 	ensureSSEHeaders()
-	return promptTokens, completionTokens, nil
+	return usage, nil
 }
 
 func looksLikeJSONError(s string) bool {
@@ -407,13 +600,13 @@ func looksLikeJSONError(s string) bool {
 }
 
 type aggToolCall struct {
-	ID       string
-	Type     string
-	Name     string
-	Args     strings.Builder
+	ID   string
+	Type string
+	Name string
+	Args strings.Builder
 }
 
-func aggregateSSE(body io.Reader, clientModel string) (map[string]any, int, int, error) {
+func aggregateSSE(body io.Reader, clientModel string) (map[string]any, usageStats, error) {
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 64<<10), 4<<20)
 
@@ -422,7 +615,7 @@ func aggregateSSE(body io.Reader, clientModel string) (map[string]any, int, int,
 	var content, reasoning strings.Builder
 	toolCalls := make(map[int]*aggToolCall)
 	var toolOrder []int
-	var pt, ct int
+	var usage usageStats
 
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -448,12 +641,7 @@ func aggregateSSE(body io.Reader, clientModel string) (map[string]any, int, int,
 			}
 		}
 		if u, ok := chunk["usage"].(map[string]any); ok {
-			if f, ok := u["prompt_tokens"].(float64); ok && int(f) > 0 {
-				pt = int(f)
-			}
-			if f, ok := u["completion_tokens"].(float64); ok && int(f) > 0 {
-				ct = int(f)
-			}
+			extractUsage(u, &usage)
 		}
 		choices, _ := chunk["choices"].([]any)
 		for _, chAny := range choices {
@@ -509,7 +697,7 @@ func aggregateSSE(body io.Reader, clientModel string) (map[string]any, int, int,
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, pt, ct, err
+		return nil, usage, err
 	}
 	if id == "" {
 		id = "chatcmpl-" + protocol.NewHexID(8)
@@ -552,6 +740,27 @@ func aggregateSSE(body io.Reader, clientModel string) (map[string]any, int, int,
 		msg["tool_calls"] = outTCs
 	}
 
+	outUsage := map[string]any{
+		"prompt_tokens":     usage.PromptTokens,
+		"completion_tokens": usage.CompletionTokens,
+		"total_tokens":      usage.PromptTokens + usage.CompletionTokens,
+	}
+	if usage.CachedTokens > 0 || usage.CacheCreationTokens > 0 {
+		details := map[string]any{}
+		if usage.CachedTokens > 0 {
+			details["cached_tokens"] = usage.CachedTokens
+		}
+		if usage.CacheCreationTokens > 0 {
+			details["cache_creation_tokens"] = usage.CacheCreationTokens
+		}
+		outUsage["prompt_tokens_details"] = details
+	}
+	if usage.ReasoningTokens > 0 {
+		outUsage["completion_tokens_details"] = map[string]any{
+			"reasoning_tokens": usage.ReasoningTokens,
+		}
+	}
+
 	return map[string]any{
 		"id":      id,
 		"object":  "chat.completion",
@@ -564,12 +773,69 @@ func aggregateSSE(body io.Reader, clientModel string) (map[string]any, int, int,
 				"finish_reason": finishReason,
 			},
 		},
-		"usage": map[string]any{
-			"prompt_tokens":     pt,
-			"completion_tokens": ct,
-			"total_tokens":      pt + ct,
-		},
-	}, pt, ct, nil
+		"usage": outUsage,
+	}, usage, nil
+}
+
+func stablePromptText(s string) string {
+	lines := strings.Split(s, "\n")
+	kept := make([]string, 0, len(lines))
+	for _, ln := range lines {
+		trim := strings.TrimSpace(ln)
+		low := strings.ToLower(trim)
+		if strings.HasPrefix(low, "conversation started:") ||
+			strings.HasPrefix(low, "current time:") ||
+			strings.HasPrefix(low, "current date:") {
+			continue
+		}
+		kept = append(kept, ln)
+	}
+	return strings.Join(kept, "\n")
+}
+
+func stableMessageForKey(msg any) any {
+	m, ok := msg.(map[string]any)
+	if !ok || m == nil {
+		return msg
+	}
+	role, _ := m["role"].(string)
+	roleLow := strings.ToLower(strings.TrimSpace(role))
+	if roleLow != "system" && roleLow != "developer" {
+		return msg
+	}
+	switch c := m["content"].(type) {
+	case string:
+		cp := make(map[string]any, len(m))
+		for k, v := range m {
+			cp[k] = v
+		}
+		cp["content"] = stablePromptText(c)
+		return cp
+	case []any:
+		parts := make([]any, len(c))
+		for i, raw := range c {
+			if p, ok := raw.(map[string]any); ok && p["type"] == "text" {
+				if txt, ok := p["text"].(string); ok {
+					pcp := make(map[string]any, len(p))
+					for k, v := range p {
+						pcp[k] = v
+					}
+					pcp["text"] = stablePromptText(txt)
+					parts[i] = pcp
+					continue
+				}
+			}
+			parts[i] = raw
+		}
+		cp := make(map[string]any, len(m))
+		for k, v := range m {
+			cp[k] = v
+		}
+		cp["content"] = parts
+		return cp
+	default:
+		return msg
+	}
 }
 
 func deriveSessionKey(r *http.Request, payload map[string]any) string {
@@ -582,7 +848,7 @@ func deriveSessionKey(r *http.Request, payload map[string]any) string {
 	}
 	var b strings.Builder
 	for i := 0; i < len(msgs) && i < 2; i++ {
-		raw, _ := json.Marshal(msgs[i])
+		raw, _ := json.Marshal(stableMessageForKey(msgs[i]))
 		b.Write(raw)
 	}
 	if b.Len() == 0 {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"codebuddy-cli-proxy/internal/config"
 	"codebuddy-cli-proxy/internal/protocol"
+	"codebuddy-cli-proxy/internal/proxy"
 	"codebuddy-cli-proxy/internal/server"
 	"codebuddy-cli-proxy/internal/store"
 	"codebuddy-cli-proxy/web"
@@ -22,6 +24,7 @@ import (
 func main() {
 	addrFlag := flag.String("addr", "", "listen address (default 127.0.0.1:8790)")
 	dataDirFlag := flag.String("data-dir", "", "data directory (default ./data)")
+	webDirFlag := flag.String("web-dir", "", "serve static web files from directory instead of embedded assets")
 	flag.Parse()
 
 	dataDir := strings.TrimSpace(*dataDirFlag)
@@ -41,6 +44,20 @@ func main() {
 		log.Fatalf("load account pool failed: %v", err)
 	}
 
+	bridge, bErr := proxy.StartNodeBridge()
+	if bErr != nil {
+		log.Printf("node TLS bridge unavailable (%v), falling back to Go net/http", bErr)
+	} else {
+		pool.SetNodeBridge(bridge)
+		defer bridge.Close()
+	}
+
+	presenceCtx, presenceCancel := context.WithCancel(context.Background())
+	defer presenceCancel()
+	if os.Getenv("CCP_DISABLE_PRESENCE") != "1" {
+		pool.StartPresence(presenceCtx)
+	}
+
 	snap := cfg.Snapshot()
 	listenAddr := strings.TrimSpace(*addrFlag)
 	if listenAddr == "" {
@@ -51,7 +68,20 @@ func main() {
 		}
 	}
 
-	srv := server.New(cfg, pool, web.Files)
+	var webFS fs.FS = web.Files
+	webDir := strings.TrimSpace(*webDirFlag)
+	if webDir == "" {
+		webDir = strings.TrimSpace(os.Getenv("CCP_WEB_DIR"))
+	}
+	if webDir != "" {
+		info, err := os.Stat(webDir)
+		if err != nil || !info.IsDir() {
+			log.Fatalf("invalid --web-dir %q: must be an existing directory", webDir)
+		}
+		webFS = os.DirFS(webDir)
+	}
+
+	srv := server.New(cfg, pool, webFS)
 	srv.EnableSessionPersistence(filepath.Join(dataDir, "sessions.json"))
 	srv.EnableRequestLogPersistence(filepath.Join(dataDir, "requests.json"))
 	httpSrv := &http.Server{
@@ -63,9 +93,13 @@ func main() {
 
 	go func() {
 		log.Printf("codebuddy-cli-proxy v%s (pure CodeBuddy CLI %s)", server.Version, protocol.CLIVersion)
+		log.Printf("transport : %s (node=%s)", pool.TransportMode(), pool.NodeVersion())
 		log.Printf("dashboard : http://%s/", displayHost(listenAddr))
 		log.Printf("openai api: http://%s/v1", displayHost(listenAddr))
 		log.Printf("data dir  : %s (%d accounts)", dataDir, len(pool.Views()))
+		if webDir != "" {
+			log.Printf("web dir   : %s (live from disk)", webDir)
+		}
 		if created && snap.PanelPasswordDefault {
 			log.Printf("initial panel password: admin (change it in console)")
 		}
@@ -81,6 +115,7 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	<-sigCh
 
+	presenceCancel()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(ctx)

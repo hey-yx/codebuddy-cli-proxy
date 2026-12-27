@@ -32,10 +32,10 @@ var (
 
 	creditsProbeCooldown = 10 * time.Minute
 
-	revokedRe       = regexp.MustCompile(`(?i)\brefresh[ _]token[ _]revoked\b`)
-	code12153Re     = regexp.MustCompile(`\b12153\b`)
-	code11140Re     = regexp.MustCompile(`"code"\s*:\s*"?11140"?`)
-	cnTZ            = time.FixedZone("CST", 8*3600)
+	revokedRe   = regexp.MustCompile(`(?i)\brefresh[ _]token[ _]revoked\b`)
+	code12153Re = regexp.MustCompile(`\b12153\b`)
+	code11140Re = regexp.MustCompile(`"code"\s*:\s*"?(?:11140|11142|17271|17272|17273|17274|17275|17276)"?`)
+	cnTZ        = time.FixedZone("CST", 8*3600)
 )
 
 type runtimeState struct {
@@ -46,16 +46,25 @@ type runtimeState struct {
 	inflight       int
 	balanceUntil   int64
 	lastCreditsAt  int64
+	lastSuccessAt  int64
+	lastErrorAt    int64
+	lastPersistAt   int64
+	nextHeartbeat   int64
+	configFetchedAt int64
+	hbFailures      int
+	hbInFlight      bool
 	modelCooldowns map[string]int64
 	lastError      string
 }
 
 type Pool struct {
-	mu        sync.RWMutex
-	dir       string
-	cfg       *config.Manager
-	accounts  map[string]*Account
-	runtime   map[string]*runtimeState
+	mu           sync.RWMutex
+	dir          string
+	cfg          *config.Manager
+	bridge       *proxy.NodeBridge
+	devTok       *deviceTokenCache
+	accounts     map[string]*Account
+	runtime      map[string]*runtimeState
 	affinity     map[string]string
 	activeUID    map[string]string
 	lastSwitchAt map[string]int64
@@ -69,10 +78,10 @@ func NewPool(dataDir string, cfg *config.Manager) (*Pool, error) {
 		return nil, err
 	}
 	p := &Pool{
-		dir:       acctDir,
-		cfg:       cfg,
-		accounts:  make(map[string]*Account),
-		runtime:   make(map[string]*runtimeState),
+		dir:          acctDir,
+		cfg:          cfg,
+		accounts:     make(map[string]*Account),
+		runtime:      make(map[string]*runtimeState),
 		affinity:     make(map[string]string),
 		activeUID:    make(map[string]string),
 		lastSwitchAt: make(map[string]int64),
@@ -108,9 +117,7 @@ func (p *Pool) loadAll() error {
 		if a.OS == "" {
 			a.OS = a.ClientPlatform
 		}
-		if a.Arch == "" {
-			a.Arch = "x64"
-		}
+		a.Arch = protocol.StainlessArch(a.Arch)
 		if a.ClientProduct == "" {
 			a.ClientProduct = protocol.ClientProduct
 		}
@@ -120,10 +127,335 @@ func (p *Pool) loadAll() error {
 		if a.Domain == "" {
 			a.Domain = protocol.DefaultDomain(a.Realm)
 		}
+		if ensureDeviceIdentity(&a) {
+			_ = p.saveAccount(&a)
+		}
 		p.accounts[a.UID] = &a
 		p.runtime[a.UID] = &runtimeState{modelCooldowns: make(map[string]int64)}
 	}
 	return nil
+}
+
+func ensureDeviceIdentity(a *Account) bool {
+	changed := false
+	if strings.TrimSpace(a.DeviceID) == "" {
+		a.DeviceID = protocol.UUIDv4()
+		changed = true
+	}
+	if strings.TrimSpace(a.DeviceName) == "" {
+		short := strings.ReplaceAll(a.DeviceID, "-", "")
+		if len(short) > 6 {
+			short = short[:6]
+		}
+		switch protocol.NormalizePlatform(a.ClientPlatform) {
+		case "macos":
+			a.DeviceName = "MacBook-" + strings.ToUpper(short)
+		case "windows":
+			a.DeviceName = "DESKTOP-" + strings.ToUpper(short)
+		default:
+			a.DeviceName = "linux-" + strings.ToLower(short)
+		}
+		changed = true
+	}
+	return changed
+}
+
+func (p *Pool) SetNodeBridge(b *proxy.NodeBridge) {
+	p.mu.Lock()
+	p.bridge = b
+	p.mu.Unlock()
+}
+
+func (p *Pool) TransportMode() string {
+	p.mu.RLock()
+	b := p.bridge
+	p.mu.RUnlock()
+	if b != nil {
+		return "node"
+	}
+	return "go"
+}
+
+func (p *Pool) NodeVersion() string {
+	p.mu.RLock()
+	b := p.bridge
+	p.mu.RUnlock()
+	if b != nil {
+		if v := b.NodeVersion(); v != "" {
+			return v
+		}
+	}
+	return protocol.NodeVersion
+}
+
+// DoRequest sends an outbound HTTP request for acc via NodeBridge when enabled
+// (matching Node.js TLS/JA3/HTTP framing and zlib gzipSync), or falls back to
+// the account's isolated Go net/http client.
+func (p *Pool) DoRequest(ctx context.Context, a *Account, method, targetURL string, headers http.Header, body []byte, timeout time.Duration, compressGzip bool) (*http.Response, error) {
+	return p.DoRequestWithStyle(ctx, a, method, targetURL, headers, body, timeout, compressGzip, false)
+}
+
+func (p *Pool) DoRequestWithStyle(ctx context.Context, a *Account, method, targetURL string, headers http.Header, body []byte, timeout time.Duration, compressGzip, fetchStyle bool) (*http.Response, error) {
+	p.mu.RLock()
+	b := p.bridge
+	p.mu.RUnlock()
+	if b != nil {
+		eff := p.effectiveProxy(a)
+		return b.DoWithStyle(ctx, method, targetURL, headers, body, a.UID, eff, timeout, compressGzip, fetchStyle)
+	}
+	var payload []byte
+	if compressGzip && len(body) > 0 {
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		if _, err := zw.Write(body); err != nil {
+			_ = zw.Close()
+			return nil, err
+		}
+		if err := zw.Close(); err != nil {
+			return nil, err
+		}
+		payload = buf.Bytes()
+	} else {
+		payload = body
+	}
+	cl, err := p.ClientFor(a, timeout)
+	if err != nil {
+		return nil, err
+	}
+	var bodyReader io.Reader
+	if len(payload) > 0 {
+		bodyReader = bytes.NewReader(payload)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, targetURL, bodyReader)
+	if err != nil {
+		return nil, err
+	}
+	req.Header = headers.Clone()
+	if compressGzip && len(payload) > 0 {
+		req.Header.Set("Content-Encoding", "gzip")
+	}
+	return cl.Do(req)
+}
+
+func deviceReportFingerprint(a *Account) string {
+	devID := strings.TrimSpace(a.DeviceID)
+	if devID == "" {
+		return ""
+	}
+	return devID + "\x1f" + strings.TrimSpace(a.DeviceName) + "\x1f" + a.UID + "\x1f" + a.EnterpriseID
+}
+
+const (
+	presenceRestoreDelay = 5 * time.Second
+	presenceDefaultIntv  = 30 * time.Second
+	presenceMinIntv      = 10 * time.Second
+	presenceMaxIntv      = 3600 * time.Second
+	presenceMaxBackoff   = 300 * time.Second
+	presenceNotImplIntv  = 1800 * time.Second
+	presenceTimeout      = 15 * time.Second
+)
+
+// StartPresence runs the official CLI CliSessionPresenceService loop in the
+// background: sending sessions/report once per device fingerprint (with device
+// headers) and periodic sessions/heartbeat (without device headers).
+func (p *Pool) StartPresence(ctx context.Context) {
+	go func() {
+		timer := time.NewTimer(presenceRestoreDelay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			p.presenceTick(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+}
+
+func (p *Pool) presenceTick(ctx context.Context) {
+	now := time.Now().Unix()
+	p.mu.RLock()
+	var due []string
+	for uid, a := range p.accounts {
+		if !a.Enabled || a.Banned || a.RefreshRevoked || a.AccessToken == "" {
+			continue
+		}
+		if a.ExpiresAt > 0 && a.ExpiresAt <= now {
+			continue
+		}
+		rt := p.runtime[uid]
+		if rt == nil {
+			continue
+		}
+		rt.mu.Lock()
+		ready := !rt.hbInFlight && rt.nextHeartbeat <= now
+		if ready {
+			rt.hbInFlight = true
+		}
+		rt.mu.Unlock()
+		if ready {
+			due = append(due, uid)
+		}
+	}
+	p.mu.RUnlock()
+
+	for _, uid := range due {
+		go func(id string) {
+			next, _ := p.PresenceBeat(ctx, id)
+			rt := p.ensureRuntime(id)
+			rt.mu.Lock()
+			rt.hbInFlight = false
+			rt.nextHeartbeat = time.Now().Add(next).Unix()
+			rt.mu.Unlock()
+		}(uid)
+	}
+}
+
+// PresenceBeat executes one sessions/report (if not yet reported for the current
+// fingerprint) followed by one sessions/heartbeat, matching official CLI 2.192.0.
+func (p *Pool) PresenceBeat(ctx context.Context, uid string) (time.Duration, error) {
+	a, ok := p.Get(uid)
+	if !ok {
+		return presenceDefaultIntv, errors.New("账号不存在")
+	}
+	if !a.Enabled || a.Banned || a.RefreshRevoked || a.AccessToken == "" {
+		return presenceMaxBackoff, nil
+	}
+	cfg := p.cfg.Snapshot()
+	base := protocol.UpstreamBase(a.Realm, cfg.CNChatUpstream)
+	sp := protocol.SessionHeaderParams{
+		Realm:          a.Realm,
+		Domain:         a.Domain,
+		UID:            a.UID,
+		AccessToken:    a.AccessToken,
+		EnterpriseID:   a.EnterpriseID,
+		ClientVersion:  a.ClientVersion,
+		ClientPlatform: a.ClientPlatform,
+		ClientProduct:  a.ClientProduct,
+		OS:             a.OS,
+		DeviceID:       a.DeviceID,
+		DeviceName:     a.DeviceName,
+	}
+
+	// Step 0: GET /v3/config once per boot (and refresh every 30 min), matching CloudProductManager.
+	rt := p.ensureRuntime(uid)
+	now := time.Now().Unix()
+	rt.mu.Lock()
+	needConfig := rt.configFetchedAt == 0 || now-rt.configFetchedAt >= 1800
+	if needConfig {
+		rt.configFetchedAt = now
+	}
+	rt.mu.Unlock()
+	if needConfig {
+		cfgHdr := protocol.BuildConfigHeaders(sp)
+		if resp, err := p.DoRequest(ctx, a, http.MethodGet, base+protocol.ConfigPath, cfgHdr, nil, 10*time.Second, false); err == nil {
+			_, _ = readResponseBody(resp, 512<<10)
+			_ = resp.Body.Close()
+		}
+	}
+
+	// Step 1: sessions/report once per device+account fingerprint.
+	if fp := deviceReportFingerprint(a); fp != "" && a.DeviceReportedFP != fp {
+		repHdr := protocol.BuildSessionReportHeaders(sp)
+		if resp, err := p.DoRequest(ctx, a, http.MethodPost, base+protocol.SessionReportPath, repHdr, nil, presenceTimeout, false); err == nil {
+			raw, _ := readResponseBody(resp, 64<<10)
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				accepted := true
+				var env struct {
+					Code *int `json:"code"`
+				}
+				if json.Unmarshal(raw, &env) == nil && env.Code != nil && *env.Code != 0 {
+					accepted = false
+				}
+				if accepted {
+					p.mu.Lock()
+					if live := p.accounts[uid]; live != nil {
+						live.DeviceReportedFP = fp
+						_ = p.saveAccount(live)
+					}
+					p.mu.Unlock()
+				}
+			}
+		}
+	}
+
+	// Step 2: sessions/heartbeat (NO device headers).
+	hbHdr := protocol.BuildSessionHeartbeatHeaders(sp)
+	resp, err := p.DoRequest(ctx, a, http.MethodPost, base+protocol.SessionHeartbeatPath, hbHdr, nil, presenceTimeout, false)
+	if err != nil {
+		rt.mu.Lock()
+		rt.hbFailures++
+		fails := rt.hbFailures
+		rt.mu.Unlock()
+		return presenceBackoff(fails), err
+	}
+	defer resp.Body.Close()
+	raw, _ := readResponseBody(resp, 64<<10)
+
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusNotImplemented {
+		return presenceNotImplIntv, nil
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		rt.mu.Lock()
+		rt.hbFailures++
+		fails := rt.hbFailures
+		rt.mu.Unlock()
+		return presenceBackoff(fails), fmt.Errorf("heartbeat HTTP %d", resp.StatusCode)
+	}
+
+	rt.mu.Lock()
+	rt.hbFailures = 0
+	rt.mu.Unlock()
+
+	var env struct {
+		Next *float64 `json:"next_heartbeat_seconds"`
+		Data struct {
+			Next *float64 `json:"next_heartbeat_seconds"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(raw, &env) == nil {
+		var sec float64
+		if env.Next != nil {
+			sec = *env.Next
+		} else if env.Data.Next != nil {
+			sec = *env.Data.Next
+		}
+		if sec > 0 {
+			d := time.Duration(sec * float64(time.Second))
+			if d < presenceMinIntv {
+				return presenceMinIntv, nil
+			}
+			if d > presenceMaxIntv {
+				return presenceMaxIntv, nil
+			}
+			return d, nil
+		}
+	}
+	return presenceDefaultIntv, nil
+}
+
+func presenceBackoff(failures int) time.Duration {
+	if failures <= 0 {
+		return presenceDefaultIntv
+	}
+	shift := failures - 1
+	if shift > 4 {
+		shift = 4
+	}
+	d := presenceDefaultIntv * (1 << shift)
+	if d > presenceMaxBackoff {
+		return presenceMaxBackoff
+	}
+	return d
 }
 
 func fallbackStr(a, b string) string {
@@ -215,12 +547,20 @@ func (p *Pool) Get(uid string) (*Account, bool) {
 func (p *Pool) Import(accounts []*Account) (added, updated int, err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	now := time.Now().Unix()
 	for _, incoming := range accounts {
 		if incoming.UID == "" {
 			continue
 		}
 		if prev, exists := p.accounts[incoming.UID]; exists {
-			incoming.AddedAt = prev.AddedAt
+			if prev.AddedAt > 0 {
+				incoming.AddedAt = prev.AddedAt
+			} else if incoming.AddedAt == 0 {
+				incoming.AddedAt = now
+			}
+			incoming.LastImportedAt = now
+			incoming.LastRefreshedAt = prev.LastRefreshedAt
+			incoming.LastSuccessAt = prev.LastSuccessAt
 			if incoming.ProxySlot == "" {
 				incoming.ProxySlot = prev.ProxySlot
 			}
@@ -233,19 +573,50 @@ func (p *Pool) Import(accounts []*Account) (added, updated int, err error) {
 			if incoming.Credits == nil {
 				incoming.Credits = prev.Credits
 			}
+			if prev.DeviceID != "" && incoming.DeviceID == "" {
+				incoming.DeviceID = prev.DeviceID
+			}
+			if prev.DeviceName != "" && incoming.DeviceName == "" {
+				incoming.DeviceName = prev.DeviceName
+			}
+			if prev.DeviceReportedFP != "" && incoming.DeviceID == prev.DeviceID && incoming.DeviceName == prev.DeviceName && incoming.EnterpriseID == prev.EnterpriseID {
+				incoming.DeviceReportedFP = prev.DeviceReportedFP
+			}
+			ensureDeviceIdentity(incoming)
 			if prev.Banned {
 				incoming.Banned = true
 				incoming.BannedAt = prev.BannedAt
+				incoming.BannedReason = prev.BannedReason
 				incoming.Enabled = false
 			}
-			incoming.RefreshRevoked = false
-			incoming.LastAuthError = ""
+			if prev.RefreshRevoked && incoming.RefreshToken != "" && incoming.RefreshToken == prev.RefreshToken {
+				// Same refresh token was already revoked upstream: re-importing it must not resurrect the account.
+				incoming.RefreshRevoked = true
+				incoming.RevokedAt = prev.RevokedAt
+				incoming.LastAuthError = prev.LastAuthError
+				incoming.Enabled = false
+			} else {
+				incoming.RefreshRevoked = false
+				incoming.RevokedAt = 0
+				incoming.LastAuthError = ""
+				// Keep a manual "disabled" choice; only revoked accounts get re-enabled by fresh credentials.
+				if !prev.Enabled && !prev.RefreshRevoked && !prev.Banned {
+					incoming.Enabled = false
+				}
+			}
 			p.accounts[incoming.UID] = incoming
 			if err := p.saveAccount(incoming); err != nil {
 				return added, updated, err
 			}
 			updated++
 		} else {
+			if incoming.AddedAt == 0 {
+				incoming.AddedAt = now
+			}
+			if incoming.LastImportedAt == 0 {
+				incoming.LastImportedAt = now
+			}
+			ensureDeviceIdentity(incoming)
 			p.accounts[incoming.UID] = incoming
 			if p.runtime[incoming.UID] == nil {
 				p.runtime[incoming.UID] = &runtimeState{modelCooldowns: make(map[string]int64)}
@@ -277,6 +648,14 @@ func (p *Pool) Update(uid string, patch AccountPatch) (*Account, error) {
 	}
 	prev := *a
 	if patch.Enabled != nil {
+		if *patch.Enabled {
+			if a.Banned && (patch.Unban == nil || !*patch.Unban) {
+				return nil, errors.New("账号已被上游封禁，请先解除封禁后再启用")
+			}
+			if a.RefreshRevoked {
+				return nil, errors.New("refresh token 已被上游吊销，请重新导入有效凭证或成功刷新后再启用")
+			}
+		}
 		a.Enabled = *patch.Enabled
 	}
 	if patch.ProxySlot != nil {
@@ -295,6 +674,7 @@ func (p *Pool) Update(uid string, patch AccountPatch) (*Account, error) {
 	if patch.Unban != nil && *patch.Unban {
 		a.Banned = false
 		a.BannedAt = 0
+		a.BannedReason = ""
 		a.Enabled = true
 	}
 	if err := p.saveAccount(a); err != nil {
@@ -327,6 +707,60 @@ func (p *Pool) Delete(uid string) error {
 	}
 	_ = os.Remove(p.accountFile(uid))
 	return nil
+}
+
+// DeleteByStatuses removes all accounts currently in any of the given statuses
+// (allowed: "revoked", "expired", "banned") and returns their UIDs.
+func (p *Pool) DeleteByStatuses(statuses []string) []string {
+	want := make(map[string]bool, len(statuses))
+	for _, s := range statuses {
+		switch strings.ToLower(strings.TrimSpace(s)) {
+		case "revoked", "expired", "banned":
+			want[strings.ToLower(strings.TrimSpace(s))] = true
+		}
+	}
+	if len(want) == 0 {
+		return nil
+	}
+	now := time.Now().Unix()
+	var removed []string
+	var rts []*runtimeState
+
+	p.mu.Lock()
+	for uid, a := range p.accounts {
+		var status string
+		switch {
+		case a.Banned:
+			status = "banned"
+		case a.RefreshRevoked:
+			status = "revoked"
+		case a.ExpiresAt > 0 && a.ExpiresAt <= now:
+			status = "expired"
+		}
+		if status != "" && want[status] {
+			removed = append(removed, uid)
+			if rt := p.runtime[uid]; rt != nil {
+				rts = append(rts, rt)
+			}
+			delete(p.accounts, uid)
+			delete(p.runtime, uid)
+		}
+	}
+	p.mu.Unlock()
+
+	for _, rt := range rts {
+		rt.mu.Lock()
+		if rt.client != nil {
+			if tr, ok := rt.client.Transport.(*http.Transport); ok {
+				tr.CloseIdleConnections()
+			}
+		}
+		rt.mu.Unlock()
+	}
+	for _, uid := range removed {
+		_ = os.Remove(p.accountFile(uid))
+	}
+	return removed
 }
 
 func (p *Pool) HoldRemaining(realm string) int64 {
@@ -503,12 +937,27 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 }
 
 func (p *Pool) NoteSuccess(uid, model string) {
+	now := time.Now().Unix()
 	rt := p.ensureRuntime(uid)
 	rt.mu.Lock()
-	defer rt.mu.Unlock()
+	rt.lastSuccessAt = now
 	rt.lastError = ""
+	rt.lastErrorAt = 0
 	if model != "" {
 		delete(rt.modelCooldowns, model)
+	}
+	shouldPersist := rt.lastPersistAt == 0 || now-rt.lastPersistAt >= 60
+	if shouldPersist {
+		rt.lastPersistAt = now
+	}
+	rt.mu.Unlock()
+	if shouldPersist {
+		p.mu.Lock()
+		if a := p.accounts[uid]; a != nil {
+			a.LastSuccessAt = now
+			_ = p.saveAccount(a)
+		}
+		p.mu.Unlock()
 	}
 }
 
@@ -516,7 +965,11 @@ func (p *Pool) NoteModelCooldown(uid, model string, wait time.Duration, reason s
 	if wait <= 0 {
 		wait = 60 * time.Second
 	}
-	until := time.Now().Add(wait).Unix()
+	now := time.Now().Unix()
+	until := now + int64(wait/time.Second)
+	if wait%time.Second != 0 {
+		until++
+	}
 	rt := p.ensureRuntime(uid)
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
@@ -524,6 +977,7 @@ func (p *Pool) NoteModelCooldown(uid, model string, wait time.Duration, reason s
 		rt.modelCooldowns[model] = until
 	}
 	rt.lastError = truncate(reason, 200)
+	rt.lastErrorAt = now
 }
 
 func nextCN4AM() int64 {
@@ -536,6 +990,7 @@ func nextCN4AM() int64 {
 }
 
 func (p *Pool) NoteBalanceExhausted(uid, detail string) {
+	now := time.Now().Unix()
 	rt := p.ensureRuntime(uid)
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
@@ -544,33 +999,40 @@ func (p *Pool) NoteBalanceExhausted(uid, detail string) {
 		rt.balanceUntil = until
 	}
 	rt.lastError = "积分耗尽 (402/14018): " + truncate(detail, 140)
+	rt.lastErrorAt = now
 }
 
 func (p *Pool) NoteBanned(uid, detail string) {
+	now := time.Now().Unix()
+	reason := truncate(detail, 180)
 	p.mu.Lock()
 	a, ok := p.accounts[uid]
 	if ok {
 		a.Banned = true
-		a.BannedAt = time.Now().Unix()
+		a.BannedAt = now
+		a.BannedReason = reason
 		a.Enabled = false
 		_ = p.saveAccount(a)
 		holdSec := p.cfg.Snapshot().RestrictionHoldSeconds
 		if holdSec > 0 {
-			p.holdUntil[strings.ToLower(a.Realm)] = time.Now().Unix() + int64(holdSec)
+			p.holdUntil[strings.ToLower(a.Realm)] = now + int64(holdSec)
 		}
 	}
 	p.mu.Unlock()
 	rt := p.ensureRuntime(uid)
 	rt.mu.Lock()
 	rt.lastError = "上游风控封禁 (11140): " + truncate(detail, 140)
+	rt.lastErrorAt = now
 	rt.mu.Unlock()
 }
 
 func (p *Pool) NoteError(uid, msg string) {
+	now := time.Now().Unix()
 	rt := p.ensureRuntime(uid)
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	rt.lastError = truncate(msg, 200)
+	rt.lastErrorAt = now
 }
 
 func IsBannedBody(status int, body string) bool {
@@ -582,6 +1044,16 @@ func IsBannedBody(status int, body string) bool {
 		strings.Contains(low, "unusual activity") ||
 		strings.Contains(body, "账号存在异常行为") ||
 		strings.Contains(body, "已被限制")
+}
+
+// IsChannelError reports whether upstream rejected the request body/identity
+// with HTTP 400 / code 11-128 (unapproved channel). Rotating accounts cannot fix it.
+func IsChannelError(status int, body string) bool {
+	if status != http.StatusBadRequest {
+		return false
+	}
+	low := strings.ToLower(body)
+	return strings.Contains(low, "11-128") || strings.Contains(low, "unapproved channel")
 }
 
 func isRevocationError(status int, body string) string {
@@ -628,17 +1100,10 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 		return a, nil
 	}
 
-	cl, err := p.ClientFor(a, 30*time.Second)
-	if err != nil {
-		return nil, err
-	}
 	cfg := p.cfg.Snapshot()
-	url := protocol.UpstreamBase(a.Realm, cfg.CNChatUpstream) + protocol.RefreshPath
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader([]byte("{}")))
-	if err != nil {
-		return nil, err
-	}
-	req.Header = protocol.BuildRefreshHeaders(protocol.RefreshHeaderParams{
+	devTok, _ := p.ResolveDeviceToken(a)
+	url := protocol.RefreshBase(a.Realm, a.Domain, cfg.CNChatUpstream) + protocol.RefreshPath
+	hdr := protocol.BuildRefreshHeaders(protocol.RefreshHeaderParams{
 		Realm:             a.Realm,
 		Domain:            a.Domain,
 		UID:               a.UID,
@@ -649,10 +1114,10 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 		ClientProduct:     a.ClientProduct,
 		OS:                a.OS,
 		AuthRefreshSource: a.AuthRefreshSource,
-		DeviceToken:       a.DeviceToken,
+		DeviceToken:       devTok,
 	})
 
-	resp, err := cl.Do(req)
+	resp, err := p.DoRequest(ctx, a, http.MethodPost, url, hdr, []byte("{}"), 30*time.Second, false)
 	if err != nil {
 		p.NoteError(uid, "刷新失败: "+err.Error())
 		return nil, err
@@ -664,15 +1129,17 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 	}
 	if resp.StatusCode != http.StatusOK {
 		if reason := isRevocationError(resp.StatusCode, string(raw)); reason != "" {
+			now := time.Now().Unix()
 			p.mu.Lock()
 			if live := p.accounts[uid]; live != nil {
 				live.RefreshRevoked = true
+				live.RevokedAt = now
 				live.Enabled = false
 				live.LastAuthError = reason
 				_ = p.saveAccount(live)
 				holdSec := p.cfg.Snapshot().RestrictionHoldSeconds
 				if holdSec > 0 {
-					p.holdUntil[strings.ToLower(live.Realm)] = time.Now().Unix() + int64(holdSec)
+					p.holdUntil[strings.ToLower(live.Realm)] = now + int64(holdSec)
 				}
 			}
 			p.mu.Unlock()
@@ -714,6 +1181,7 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 		exp = parseEpoch(claims.Exp)
 	}
 
+	now := time.Now().Unix()
 	p.mu.Lock()
 	live := p.accounts[uid]
 	if live != nil {
@@ -725,11 +1193,17 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 			live.ExpiresAt = exp
 		}
 		live.RefreshRevoked = false
+		live.RevokedAt = 0
 		live.LastAuthError = ""
+		live.LastRefreshedAt = now
 		_ = p.saveAccount(live)
 		cp := *live
 		p.mu.Unlock()
-		p.NoteSuccess(uid, "")
+		// Token refresh is not a successful chat call: clear the error only, keep LastSuccessAt untouched.
+		rt.mu.Lock()
+		rt.lastError = ""
+		rt.lastErrorAt = 0
+		rt.mu.Unlock()
 		return &cp, nil
 	}
 	p.mu.Unlock()
@@ -759,19 +1233,11 @@ func (p *Pool) FetchCredits(ctx context.Context, uid string) (*CreditSummary, er
 	}
 	rt.lastCreditsAt = now
 	rt.mu.Unlock()
-	cl, err := p.ClientFor(a, 20*time.Second)
-	if err != nil {
-		return nil, err
-	}
 	cfg := p.cfg.Snapshot()
 	url := protocol.UpstreamBase(a.Realm, cfg.CNChatUpstream) + protocol.ResourceSummaryPath
 
 	doCall := func(tok string) (*http.Response, []byte, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader([]byte("{}")))
-		if err != nil {
-			return nil, nil, err
-		}
-		req.Header = protocol.BuildBillingHeaders(protocol.BillingHeaderParams{
+		hdr := protocol.BuildBillingHeaders(protocol.BillingHeaderParams{
 			Realm:          a.Realm,
 			Domain:         a.Domain,
 			UID:            a.UID,
@@ -782,7 +1248,7 @@ func (p *Pool) FetchCredits(ctx context.Context, uid string) (*CreditSummary, er
 			ClientProduct:  a.ClientProduct,
 			OS:             a.OS,
 		})
-		resp, err := cl.Do(req)
+		resp, err := p.DoRequest(ctx, a, http.MethodPost, url, hdr, []byte("{}"), 20*time.Second, false)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -884,6 +1350,8 @@ func (p *Pool) Views() []AccountView {
 		inflight := rt.inflight
 		balUntil := rt.balanceUntil
 		lastErr := rt.lastError
+		lastErrAt := rt.lastErrorAt
+		lastSuccAt := rt.lastSuccessAt
 		cds := make(map[string]int64)
 		for m, ts := range rt.modelCooldowns {
 			if ts > now {
@@ -891,6 +1359,9 @@ func (p *Pool) Views() []AccountView {
 			}
 		}
 		rt.mu.Unlock()
+		if a.LastSuccessAt > lastSuccAt {
+			lastSuccAt = a.LastSuccessAt
+		}
 
 		status := "ready"
 		switch {
@@ -908,11 +1379,17 @@ func (p *Pool) Views() []AccountView {
 			status = "expired"
 		}
 
+		devTok, devTokSrc := p.ResolveDeviceToken(a)
 		turingMode := "linux_none"
-		if a.DeviceToken != "" {
+		switch devTokSrc {
+		case "file_token":
+			turingMode = "file_token"
+		case "own_token":
 			turingMode = "own_token"
-		} else if a.ClientPlatform == "windows" || a.ClientPlatform == "macos" {
-			turingMode = "error_100005"
+		default:
+			if a.ClientPlatform == "windows" || a.ClientPlatform == "macos" {
+				turingMode = "error_100005"
+			}
 		}
 
 		preview := protocol.PreviewHeaders(protocol.ChatHeaderParams{
@@ -926,7 +1403,8 @@ func (p *Pool) Views() []AccountView {
 			ClientProduct:  a.ClientProduct,
 			OS:             a.OS,
 			Arch:           a.Arch,
-			DeviceToken:    a.DeviceToken,
+			NodeVersion:    p.NodeVersion(),
+			DeviceToken:    devTok,
 		})
 
 		eff := maskProxyURL(p.effectiveProxy(a))
@@ -937,7 +1415,7 @@ func (p *Pool) Views() []AccountView {
 			Domain:            a.Domain,
 			ExpiresAt:         a.ExpiresAt,
 			HasRefreshToken:   a.RefreshToken != "",
-			HasDeviceToken:    a.DeviceToken != "",
+			HasDeviceToken:    devTok != "",
 			EnterpriseID:      a.EnterpriseID,
 			DeviceID:          a.DeviceID,
 			DeviceName:        a.DeviceName,
@@ -954,9 +1432,14 @@ func (p *Pool) Views() []AccountView {
 			Enabled:           a.Enabled,
 			Banned:            a.Banned,
 			BannedAt:          a.BannedAt,
+			BannedReason:      a.BannedReason,
 			RefreshRevoked:    a.RefreshRevoked,
+			RevokedAt:         a.RevokedAt,
 			LastAuthError:     a.LastAuthError,
+			LastRefreshedAt:   a.LastRefreshedAt,
+			LastSuccessAt:     lastSuccAt,
 			LastError:         lastErr,
+			LastErrorAt:       lastErrAt,
 			Credits:           a.Credits,
 			Note:              a.Note,
 			Inflight:          inflight,
@@ -966,6 +1449,7 @@ func (p *Pool) Views() []AccountView {
 			TuringMode:        turingMode,
 			PreviewHeaders:    preview,
 			AddedAt:           a.AddedAt,
+			LastImportedAt:    a.LastImportedAt,
 			UpdatedAt:         a.UpdatedAt,
 		})
 	}

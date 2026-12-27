@@ -6,3 +6,5 @@ codebuddy-cli-proxy
 .env
 *.db
 .DS_Store
+turing-token/
+ops/turing-feeder/vendor/

@@ -32,6 +32,7 @@ type Account struct {
 	EnterpriseID      string         `json:"enterpriseId,omitempty"`
 	DeviceID          string         `json:"deviceId,omitempty"`
 	DeviceName        string         `json:"deviceName,omitempty"`
+	DeviceReportedFP  string         `json:"deviceReportedFp,omitempty"`
 	DeviceToken       string         `json:"deviceToken,omitempty"`
 	ClientVersion     string         `json:"clientVersion,omitempty"`
 	ClientPlatform    string         `json:"clientPlatform,omitempty"`
@@ -45,11 +46,16 @@ type Account struct {
 	Enabled           bool           `json:"enabled"`
 	Banned            bool           `json:"banned,omitempty"`
 	BannedAt          int64          `json:"bannedAt,omitempty"`
+	BannedReason      string         `json:"bannedReason,omitempty"`
 	RefreshRevoked    bool           `json:"refreshRevoked,omitempty"`
+	RevokedAt         int64          `json:"revokedAt,omitempty"`
 	LastAuthError     string         `json:"lastAuthError,omitempty"`
+	LastRefreshedAt   int64          `json:"lastRefreshedAt,omitempty"`
+	LastSuccessAt     int64          `json:"lastSuccessAt,omitempty"`
 	Credits           *CreditSummary `json:"credits,omitempty"`
 	Note              string         `json:"note,omitempty"`
 	AddedAt           int64          `json:"addedAt"`
+	LastImportedAt    int64          `json:"lastImportedAt,omitempty"`
 	UpdatedAt         int64          `json:"updatedAt"`
 }
 
@@ -77,9 +83,14 @@ type AccountView struct {
 	Enabled           bool              `json:"enabled"`
 	Banned            bool              `json:"banned"`
 	BannedAt          int64             `json:"bannedAt,omitempty"`
+	BannedReason      string            `json:"bannedReason,omitempty"`
 	RefreshRevoked    bool              `json:"refreshRevoked"`
+	RevokedAt         int64             `json:"revokedAt,omitempty"`
 	LastAuthError     string            `json:"lastAuthError,omitempty"`
+	LastRefreshedAt   int64             `json:"lastRefreshedAt,omitempty"`
+	LastSuccessAt     int64             `json:"lastSuccessAt,omitempty"`
 	LastError         string            `json:"lastError,omitempty"`
+	LastErrorAt       int64             `json:"lastErrorAt,omitempty"`
 	Credits           *CreditSummary    `json:"credits,omitempty"`
 	Note              string            `json:"note,omitempty"`
 	Inflight          int               `json:"inflight"`
@@ -89,6 +100,7 @@ type AccountView struct {
 	TuringMode        string            `json:"turingMode"`
 	PreviewHeaders    map[string]string `json:"previewHeaders"`
 	AddedAt           int64             `json:"addedAt"`
+	LastImportedAt    int64             `json:"lastImportedAt,omitempty"`
 	UpdatedAt         int64             `json:"updatedAt"`
 }
 
@@ -263,6 +275,15 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 		clientMap, _ := row["client"].(map[string]any)
 		layers := []map[string]any{row, authMap, acctMap, dpMap, clientMap}
 
+		if prov := strings.ToLower(pickFromLayers(layers, "provider")); prov != "" {
+			switch prov {
+			case "workbuddy", "codebuddy", "workbuddy-cn", "codebuddy-cn", "workbuddy-intl", "codebuddy-intl":
+			default:
+				warnings = append(warnings, fmt.Sprintf("#%d 不支持的 provider (%s)，已跳过", idx+1, prov))
+				continue
+			}
+		}
+
 		token := pickFromLayers(layers, "accessToken", "access_token")
 		if token == "" {
 			warnings = append(warnings, fmt.Sprintf("#%d 缺少 accessToken，已跳过", idx+1))
@@ -318,10 +339,7 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 		if osRaw == "" {
 			osRaw = plat
 		}
-		arch := strings.ToLower(pickFromLayers(layers, "arch", "clientArch", "client_arch"))
-		if arch == "" {
-			arch = "x64"
-		}
+		arch := protocol.StainlessArch(pickFromLayers(layers, "arch", "clientArch", "client_arch"))
 		cliVer := pickFromLayers(layers, "clientVersion", "client_version", "ideVersion")
 		if cliVer == "" {
 			cliVer = protocol.CLIVersion
@@ -357,6 +375,7 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 			Note:              pickFromLayers(layers, "note"),
 			Enabled:           true,
 			AddedAt:           now,
+			LastImportedAt:    now,
 			UpdatedAt:         now,
 		}
 		if len(a.Note) > 200 {

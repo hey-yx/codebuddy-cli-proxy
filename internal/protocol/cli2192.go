@@ -12,25 +12,28 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
-	CLIVersion          = "2.192.0"
-	SDKVersion          = "7.39.0"
-	NodeVersion         = "v22.21.1"
-	ClientProduct       = "CodeBuddy"
-	FeatureModule       = "cli_local"
-	AgentCore           = "agent-cli"
-	AgentRuntime        = "other"
-	TuringClientFailure = "-100005"
-
-	CNDefaultBase       = "https://copilot.tencent.com"
-	IntlDefaultBase     = "https://www.workbuddy.ai"
-	CNDefaultDomain     = "copilot.tencent.com"
-	IntlDefaultDomain   = "www.workbuddy.ai"
-	ChatPath            = "/v2/chat/completions"
-	RefreshPath         = "/v2/plugin/auth/token/refresh"
-	ResourceSummaryPath = "/billing/meter/get-user-resource-summary"
+	CLIVersion           = "2.192.0"
+	SDKVersion           = "7.39.0"
+	NodeVersion          = "v22.21.1"
+	ClientProduct        = "CodeBuddy"
+	FeatureModule        = "cli_local"
+	AgentCore            = "agent-cli"
+	AgentRuntime         = "other"
+	TuringClientFailure  = "-100005"
+	CNDefaultBase        = "https://copilot.tencent.com"
+	IntlDefaultBase      = "https://www.workbuddy.ai"
+	CNDefaultDomain      = "copilot.tencent.com"
+	IntlDefaultDomain    = "www.workbuddy.ai"
+	ChatPath             = "/v2/chat/completions"
+	ConfigPath           = "/v3/config"
+	RefreshPath          = "/v2/plugin/auth/token/refresh"
+	SessionReportPath    = "/v2/plugin/auth/sessions/report"
+	SessionHeartbeatPath = "/v2/plugin/auth/sessions/heartbeat"
+	ResourceSummaryPath  = "/billing/meter/get-user-resource-summary"
 )
 
 var procStartMs = time.Now().UnixMilli()
@@ -41,6 +44,7 @@ var cliBodyDropFields = []string{
 	"previous_response_id",
 	"store",
 	"prompt_cache_retention",
+	"service_tier",
 }
 
 func DefaultDomain(realm string) string {
@@ -48,6 +52,16 @@ func DefaultDomain(realm string) string {
 		return IntlDefaultDomain
 	}
 	return CNDefaultDomain
+}
+
+// UpstreamDomain preserves the session domain verbatim (matching official CLI
+// buildAuthHeaders, which sends e.g. "www.codebuddy.cn" as X-Domain).
+func UpstreamDomain(realm, rawDomain string) string {
+	dom := SanitizeHeader(rawDomain)
+	if dom == "" {
+		return DefaultDomain(realm)
+	}
+	return dom
 }
 
 func UpstreamBase(realm, cnOverride string) string {
@@ -58,6 +72,25 @@ func UpstreamBase(realm, cnOverride string) string {
 		return ov
 	}
 	return CNDefaultBase
+}
+
+// RefreshBase mirrors official CLI resolveRefreshTargetForSession:
+// when a local override is set (tests/custom gateway), honor it; otherwise pin
+// refresh to the account's session domain origin (e.g. https://www.codebuddy.cn).
+func RefreshBase(realm, rawDomain, cnOverride string) string {
+	if ov := strings.TrimRight(strings.TrimSpace(cnOverride), "/"); ov != "" {
+		return ov
+	}
+	dom := SanitizeHeader(rawDomain)
+	if dom != "" && !strings.ContainsAny(dom, "/\\@ \t") {
+		if strings.HasPrefix(strings.ToLower(dom), "http://") || strings.HasPrefix(strings.ToLower(dom), "https://") {
+			if u, err := url.Parse(dom); err == nil && u.Host != "" {
+				return u.Scheme + "://" + u.Host
+			}
+		}
+		return "https://" + dom
+	}
+	return UpstreamBase(realm, "")
 }
 
 func RealmFromHint(raw string) string {
@@ -128,6 +161,30 @@ func SanitizeHeader(s string) string {
 	return strings.TrimSpace(b.String())
 }
 
+// EncodeDeviceNameHeader mirrors official CLI encodeDeviceNameHeader:
+// trim, cap at 64 Unicode code points, percent-encode like JS encodeURIComponent.
+func EncodeDeviceNameHeader(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if utf8.RuneCountInString(s) > 64 {
+		runes := []rune(s)
+		s = string(runes[:64])
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+			c == '-' || c == '_' || c == '.' || c == '!' || c == '~' || c == '*' || c == '\'' || c == '(' || c == ')' {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
+}
+
 func NewHexID(nBytes int) string {
 	buf := make([]byte, nBytes)
 	if _, err := rand.Read(buf); err != nil {
@@ -135,6 +192,17 @@ func NewHexID(nBytes int) string {
 		return hex.EncodeToString(sum[:nBytes])
 	}
 	return hex.EncodeToString(buf)
+}
+
+func UUIDv4() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		sum := sha256.Sum256([]byte(fmt.Sprintf("%d", time.Now().UnixNano())))
+		copy(b[:], sum[:16])
+	}
+	b[6] = (b[6] & 0x0F) | 0x40
+	b[8] = (b[8] & 0x3F) | 0x80
+	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
 func UUIDv7() string {
@@ -152,15 +220,28 @@ func UUIDv7() string {
 	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
+// UUIDv7Hex returns a 32-char lowercase UUIDv7 without dashes, matching the
+// official CLI's X-Conversation-Request-ID / X-Conversation-Message-ID format.
+func UUIDv7Hex() string {
+	return strings.ReplaceAll(UUIDv7(), "-", "")
+}
+
 func DeriveConversationID(uid, sessionKey string) string {
 	key := strings.TrimSpace(sessionKey)
 	if key == "" {
 		return UUIDv7()
 	}
+	ts := uint64(procStartMs) & 0xFFFFFFFFFFFF
 	sum := sha256.Sum256([]byte(strings.TrimSpace(uid) + "|" + key))
 	var b [16]byte
 	copy(b[:], sum[:16])
-	b[6] = (b[6] & 0x0F) | 0x40
+	b[0] = byte(ts >> 40)
+	b[1] = byte(ts >> 32)
+	b[2] = byte(ts >> 24)
+	b[3] = byte(ts >> 16)
+	b[4] = byte(ts >> 8)
+	b[5] = byte(ts)
+	b[6] = (b[6] & 0x0F) | 0x70
 	b[8] = (b[8] & 0x3F) | 0x80
 	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
@@ -214,6 +295,10 @@ func ApplyTuringHeaders(h http.Header, clientPlatform, ownDeviceToken string) {
 	}
 }
 
+func authUserAgent(prod, ver string) string {
+	return prod + "/" + ver + " CLI/" + ver
+}
+
 type ChatHeaderParams struct {
 	Realm          string
 	Domain         string
@@ -225,9 +310,12 @@ type ChatHeaderParams struct {
 	ClientProduct  string
 	OS             string
 	Arch           string
+	NodeVersion    string
 	DeviceToken    string
 	ConversationID string
 	TurnRequestID  string
+	MessageID      string
+	PrivateData    string // optional explicit override ("true" / "false")
 }
 
 func BuildChatHeaders(p ChatHeaderParams) http.Header {
@@ -248,22 +336,22 @@ func BuildChatHeaders(p ChatHeaderParams) http.Header {
 	if prod == "" {
 		prod = ClientProduct
 	}
-	domain := SanitizeHeader(p.Domain)
-	if domain == "" {
-		domain = DefaultDomain(p.Realm)
+	nodeVer := SanitizeHeader(p.NodeVersion)
+	if nodeVer == "" {
+		nodeVer = NodeVersion
 	}
+	domain := UpstreamDomain(p.Realm, p.Domain)
 	conv := SanitizeHeader(p.ConversationID)
 	if conv == "" {
 		conv = UUIDv7()
 	}
 	turn := SanitizeHeader(p.TurnRequestID)
 	if turn == "" {
-		turn = NewHexID(16)
+		turn = UUIDv7Hex()
 	}
-	msg := NewHexID(16)
-	privateData := "false"
-	if strings.TrimSpace(p.EnterpriseID) != "" {
-		privateData = "true"
+	msg := SanitizeHeader(p.MessageID)
+	if msg == "" {
+		msg = UUIDv7Hex()
 	}
 
 	h := make(http.Header)
@@ -288,7 +376,11 @@ func BuildChatHeaders(p ChatHeaderParams) http.Header {
 	h.Set("X-Client-Version", ver)
 	h.Set("X-Client-Platform", plat)
 	h.Set("X-Client-Product", prod)
-	h.Set("X-Private-Data", privateData)
+	if priv := SanitizeHeader(p.PrivateData); priv != "" {
+		h.Set("X-Private-Data", priv)
+	} else if strings.TrimSpace(p.EnterpriseID) != "" {
+		h.Set("X-Private-Data", "true")
+	}
 	h.Set("X-Conversation-ID", conv)
 	h.Set("X-Conversation-Request-ID", turn)
 	h.Set("X-Root-Request-ID", turn)
@@ -304,7 +396,7 @@ func BuildChatHeaders(p ChatHeaderParams) http.Header {
 	h["x-stainless-os"] = []string{StainlessOS(osSrc)}
 	h["x-stainless-arch"] = []string{StainlessArch(p.Arch)}
 	h["x-stainless-runtime"] = []string{"node"}
-	h["x-stainless-runtime-version"] = []string{NodeVersion}
+	h["x-stainless-runtime-version"] = []string{nodeVer}
 	h["x-stainless-retry-count"] = []string{"0"}
 	h["x-stainless-timeout"] = []string{"1200"}
 
@@ -345,10 +437,7 @@ func BuildRefreshHeaders(p RefreshHeaderParams) http.Header {
 	if src == "" {
 		src = "plugin"
 	}
-	domain := SanitizeHeader(p.Domain)
-	if domain == "" {
-		domain = DefaultDomain(p.Realm)
-	}
+	domain := UpstreamDomain(p.Realm, p.Domain)
 	lang := "zh-CN"
 	if strings.EqualFold(strings.TrimSpace(p.Realm), "intl") {
 		lang = "en-US"
@@ -359,7 +448,7 @@ func BuildRefreshHeaders(p RefreshHeaderParams) http.Header {
 	h.Set("Accept", "application/json, text/plain, */*")
 	h.Set("Accept-Encoding", "gzip")
 	h.Set("Accept-Language", lang)
-	h.Set("User-Agent", "CLI/"+ver)
+	h.Set("User-Agent", authUserAgent(prod, ver))
 	h.Set("X-User-Id", SanitizeHeader(p.UID))
 	h.Set("X-Domain", domain)
 	h.Set("X-Product", "SaaS")
@@ -379,6 +468,86 @@ func BuildRefreshHeaders(p RefreshHeaderParams) http.Header {
 	}
 	ApplyTuringHeaders(h, plat, p.DeviceToken)
 	ApplyTraceHeaders(h, false)
+	return h
+}
+
+type SessionHeaderParams struct {
+	Realm          string
+	Domain         string
+	UID            string
+	AccessToken    string
+	EnterpriseID   string
+	ClientVersion  string
+	ClientPlatform string
+	ClientProduct  string
+	OS             string
+	DeviceID       string
+	DeviceName     string
+}
+
+func buildSessionBaseHeaders(p SessionHeaderParams) http.Header {
+	ver := SanitizeHeader(p.ClientVersion)
+	if ver == "" {
+		ver = CLIVersion
+	}
+	platSrc := p.ClientPlatform
+	if strings.TrimSpace(platSrc) == "" {
+		platSrc = p.OS
+	}
+	plat := NormalizePlatform(platSrc)
+	prod := SanitizeHeader(p.ClientProduct)
+	if prod == "" {
+		prod = ClientProduct
+	}
+	domain := UpstreamDomain(p.Realm, p.Domain)
+	lang := "zh-CN"
+	if strings.EqualFold(strings.TrimSpace(p.Realm), "intl") {
+		lang = "en-US"
+	}
+
+	h := make(http.Header)
+	h.Set("Accept", "application/json, text/plain, */*")
+	h.Set("Accept-Encoding", "gzip")
+	h.Set("Accept-Language", lang)
+	h.Set("Authorization", "Bearer "+SanitizeHeader(p.AccessToken))
+	h.Set("User-Agent", authUserAgent(prod, ver))
+	h.Set("X-Domain", domain)
+	h.Set("X-Client-Version", ver)
+	h.Set("X-Client-Platform", plat)
+	h.Set("X-Client-Product", prod)
+	if ent := SanitizeHeader(p.EnterpriseID); ent != "" {
+		h.Set("X-Enterprise-Id", ent)
+		h.Set("X-Tenant-Id", ent)
+	}
+	ApplyTraceHeaders(h, false)
+	return h
+}
+
+// BuildSessionReportHeaders attaches X-Device-Id / X-Channel-Device-Id / X-Device-Name
+// ONLY for /v2/plugin/auth/sessions/report (matching CliAuthHeaderInterceptor).
+func BuildSessionReportHeaders(p SessionHeaderParams) http.Header {
+	h := buildSessionBaseHeaders(p)
+	if devID := SanitizeHeader(p.DeviceID); devID != "" {
+		h.Set("X-Device-Id", devID)
+		h.Set("X-Channel-Device-Id", devID)
+	}
+	if enc := EncodeDeviceNameHeader(p.DeviceName); enc != "" {
+		h.Set("X-Device-Name", enc)
+	}
+	return h
+}
+
+// BuildSessionHeartbeatHeaders intentionally omits X-Device-Id / X-Channel-Device-Id /
+// X-Device-Name because official CliAuthHeaderInterceptor strips them on non-report paths.
+func BuildSessionHeartbeatHeaders(p SessionHeaderParams) http.Header {
+	return buildSessionBaseHeaders(p)
+}
+
+// BuildConfigHeaders matches official CloudProductManager GET /v3/config headers.
+func BuildConfigHeaders(p SessionHeaderParams) http.Header {
+	h := buildSessionBaseHeaders(p)
+	h.Set("X-User-Id", SanitizeHeader(p.UID))
+	h.Set("Connection", "close")
 	return h
 }
 
@@ -408,10 +577,7 @@ func BuildBillingHeaders(p BillingHeaderParams) http.Header {
 	if prod == "" {
 		prod = ClientProduct
 	}
-	domain := SanitizeHeader(p.Domain)
-	if domain == "" {
-		domain = DefaultDomain(p.Realm)
-	}
+	domain := UpstreamDomain(p.Realm, p.Domain)
 	lang := "zh-CN"
 	if strings.EqualFold(strings.TrimSpace(p.Realm), "intl") {
 		lang = "en-US"
@@ -422,7 +588,7 @@ func BuildBillingHeaders(p BillingHeaderParams) http.Header {
 	h.Set("Accept", "application/json, text/plain, */*")
 	h.Set("Accept-Encoding", "gzip")
 	h.Set("Accept-Language", lang)
-	h.Set("User-Agent", "CLI/"+ver)
+	h.Set("User-Agent", authUserAgent(prod, ver))
 	h.Set("Authorization", "Bearer "+SanitizeHeader(p.AccessToken))
 	h.Set("X-User-Id", SanitizeHeader(p.UID))
 	h.Set("X-Domain", domain)
@@ -443,7 +609,22 @@ func BuildBillingHeaders(p BillingHeaderParams) http.Header {
 	return h
 }
 
+type HarnessMeta struct {
+	ConversationID    string
+	ContextWindowID   string
+	StepIndex         int
+	PreviousMessageID string
+	Depth             int
+}
+
 func BuildChatBody(rawBody map[string]any, cliVer, convID string) ([]byte, error) {
+	return BuildChatBodyWithHarness(rawBody, cliVer, HarnessMeta{
+		ConversationID:  convID,
+		ContextWindowID: ContextWindowID(convID),
+	}, true)
+}
+
+func BuildChatBodyWithHarness(rawBody map[string]any, cliVer string, hm HarnessMeta, compress bool) ([]byte, error) {
 	data := make(map[string]any, len(rawBody)+4)
 	for k, v := range rawBody {
 		data[k] = v
@@ -452,8 +633,16 @@ func BuildChatBody(rawBody map[string]any, cliVer, convID string) ([]byte, error
 		delete(data, drop)
 	}
 	data["cache_retention"] = "long"
-	// Always request upstream streaming so we can cleanly pass through or aggregate SSE.
+	// Always request upstream streaming with usage so SSE passthrough/aggregation
+	// consistently captures prompt/completion/cached token counts.
 	data["stream"] = true
+	data["stream_options"] = map[string]any{"include_usage": true}
+	if msgs, ok := data["messages"]; ok {
+		data["messages"] = SanitizeMessages(msgs)
+	}
+	if tools, ok := data["tools"]; ok {
+		data["tools"] = SanitizeTools(tools)
+	}
 	if _, has := data["reasoning_summary"]; !has && reasoningRequested(data) {
 		data["reasoning_summary"] = "auto"
 	}
@@ -462,28 +651,33 @@ func BuildChatBody(rawBody map[string]any, cliVer, convID string) ([]byte, error
 		if ver == "" {
 			ver = CLIVersion
 		}
-		hmRaw, _ := json.Marshal(struct {
-			SchemaVersion   int            `json:"schemaVersion"`
-			HarnessVersion  string         `json:"harnessVersion"`
-			StepIndex       int            `json:"stepIndex"`
-			ContextWindowID string         `json:"contextWindowId"`
-			Agent           map[string]int `json:"agent"`
-		}{
-			SchemaVersion:   1,
-			HarnessVersion:  ver,
-			StepIndex:       0,
-			ContextWindowID: ContextWindowID(convID),
-			Agent:           map[string]int{"depth": 0},
-		})
+		cwID := strings.TrimSpace(hm.ContextWindowID)
+		if cwID == "" {
+			cwID = ContextWindowID(hm.ConversationID)
+		}
+		payload := map[string]any{
+			"schemaVersion":   1,
+			"harnessVersion":  ver,
+			"stepIndex":       hm.StepIndex,
+			"contextWindowId": cwID,
+			"agent":           map[string]int{"depth": hm.Depth},
+		}
+		if prev := strings.TrimSpace(hm.PreviousMessageID); prev != "" {
+			payload["previous"] = map[string]string{"conversationMessageId": prev}
+		}
+		hmRaw, _ := json.Marshal(payload)
 		data["extra_vars"] = map[string]any{
 			"initiator":       messageInitiator(data),
-			"interactionType": "chat",
+			"interactionType": "prompt",
 			"harnessMetadata": string(hmRaw),
 		}
 	}
 	plain, err := json.Marshal(data)
 	if err != nil {
 		return nil, err
+	}
+	if !compress {
+		return plain, nil
 	}
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)
@@ -564,6 +758,11 @@ func PreviewHeaders(p ChatHeaderParams) map[string]string {
 		cp.AccessToken = cp.AccessToken[:6] + "…" + cp.AccessToken[len(cp.AccessToken)-4:]
 	} else if cp.AccessToken != "" {
 		cp.AccessToken = "***"
+	}
+	if len(cp.DeviceToken) > 12 {
+		cp.DeviceToken = cp.DeviceToken[:6] + "…" + cp.DeviceToken[len(cp.DeviceToken)-4:]
+	} else if cp.DeviceToken != "" {
+		cp.DeviceToken = "***"
 	}
 	h := BuildChatHeaders(cp)
 	out := make(map[string]string, len(h))

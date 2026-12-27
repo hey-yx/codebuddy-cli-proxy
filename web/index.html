@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CodeBuddy CLI Proxy</title>
+  <title>WorkBuddy CLI Proxy</title>
+  <link rel="icon" type="image/svg+xml" href="/workbuddy-logo.svg">
   <link rel="stylesheet" href="/tokens.css">
   <link rel="stylesheet" href="/app.css">
 </head>
@@ -11,20 +12,25 @@
   <!-- Login View -->
   <div id="loginView" class="login-shell" hidden>
     <div class="login-card" id="loginCard">
-      <div class="login-brand">
-        <span class="brand-mark">CB</span>
-        <div>
-          <h1 class="login-title">CodeBuddy CLI Proxy</h1>
-          <p class="login-sub">纯 CLI 2.192.0 协议网关</p>
+      <div class="login-top-row">
+        <div class="login-brand">
+          <img class="brand-logo is-lg" src="/workbuddy-logo.svg" alt="WorkBuddy" width="40" height="40">
+          <div>
+            <h1 class="login-title">WorkBuddy</h1>
+            <p class="login-sub" data-i18n="login.sub">纯 CLI 2.192.0 协议网关</p>
+          </div>
         </div>
+        <button id="loginLangBtn" class="utility-pill utility-btn utility-lang-mini" type="button" aria-label="Switch language">
+          <span id="loginLangLabel">EN</span>
+        </button>
       </div>
       <form id="loginForm" class="login-form">
         <div class="field-row">
-          <label class="field-label" for="loginPassword">管理密码</label>
-          <input id="loginPassword" class="input" type="password" autocomplete="current-password" placeholder="首次启动默认 admin" required>
+          <label class="field-label" for="loginPassword" data-i18n="login.passwordLabel">管理密码</label>
+          <input id="loginPassword" class="input" type="password" autocomplete="current-password" placeholder="首次启动默认 admin" data-i18n-placeholder="login.passwordPlaceholder" required>
         </div>
         <p id="loginError" class="login-error" hidden></p>
-        <button id="loginSubmit" type="submit" class="btn btn-primary">进入控制台</button>
+        <button id="loginSubmit" type="submit" class="btn btn-primary" data-i18n="login.submit">进入控制台</button>
       </form>
     </div>
   </div>
@@ -32,19 +38,24 @@
   <!-- Main Workspace (WorkBuddy Manager: No Sidebar + Centered max-w-7xl + Floating Dock) -->
   <div id="appShell" class="wm-shell" hidden>
     <div class="wm-container">
-      <!-- Top-Right Utility Capsule Bar (Entry -> Status) -->
+      <!-- Top-Right Utility Capsule Bar (Brand <-> Status -> Language -> Theme) -->
       <div class="wm-utility-bar">
         <div class="wm-brand-mini">
-          <span class="brand-mark">CB</span>
-          <span class="wm-brand-name">CLI Proxy</span>
+          <img class="brand-logo" src="/workbuddy-logo.svg" alt="WorkBuddy" width="28" height="28">
+          <span class="wm-brand-name">WorkBuddy</span>
+          <span class="wm-brand-tag mono">CLI Proxy</span>
         </div>
         <div class="wm-utility-pills">
-          <div class="utility-pill utility-status" id="gatewayStatusPill" title="协议锁死状态">
+          <div class="utility-pill utility-status" id="gatewayStatusPill" title="协议锁死状态" data-i18n-title="top.statusTitle">
             <span id="gatewayDot" class="dot is-ready"></span>
             <span id="gatewayStatusText" class="hide-xs-text">纯 CLI 锁定</span>
             <span class="mono utility-ver" id="sidebarVer">CLI 2.192.0</span>
           </div>
-          <button id="themeToggleBtn" class="utility-pill utility-btn" type="button" aria-label="切换亮暗主题">
+          <button id="langToggleBtn" class="utility-pill utility-btn" type="button" aria-label="切换语言" data-i18n-aria="top.langAria" title="切换语言 / Switch language">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span id="langLabel" class="mono">中文</span>
+          </button>
+          <button id="themeToggleBtn" class="utility-pill utility-btn" type="button" aria-label="切换亮暗主题" data-i18n-aria="top.themeAria">
             <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
             <span id="themeLabel" class="hide-xs-text">暗色</span>
           </button>
@@ -56,44 +67,44 @@
         <section id="viewAccounts" class="view-panel">
           <div class="page-head">
             <div>
-              <h2 class="page-title">账号队列</h2>
-              <p class="page-desc">管理多账号调度、独立 TLS 代理出口与 CLI 2.192.0 画像</p>
+              <h2 class="page-title" data-i18n="accounts.title">账号队列</h2>
+              <p class="page-desc" data-i18n="accounts.desc">管理多账号调度、独立 TLS 代理出口与 CLI 2.192.0 画像</p>
             </div>
             <div class="head-actions">
-              <button id="btnOpenImport" class="btn btn-primary" type="button">导入账号</button>
+              <button id="btnOpenImport" class="btn btn-primary" type="button" data-i18n="accounts.importBtn">导入账号</button>
             </div>
           </div>
 
           <div id="holdNotice" class="notice-strip is-danger" hidden>
             <span id="holdNoticeText"></span>
-            <button id="btnClearHold" class="btn btn-sm" type="button">解除暂停</button>
+            <button id="btnClearHold" class="btn btn-sm" type="button" data-i18n="accounts.clearHold">解除暂停</button>
           </div>
 
-          <!-- LDC Borderless Soft-Gray Capsule Stat Strip (rounded-[20px] bg-muted, zero border/shadow) -->
-          <div class="stat-strip" aria-label="实时摘要">
+          <!-- LDC Borderless Soft-Gray Capsule Stat Strip -->
+          <div class="stat-strip" aria-label="实时摘要" data-i18n-aria="accounts.statAria">
             <div class="stat-card">
               <div class="stat-top">
-                <span class="stat-label">可用账号</span>
+                <span class="stat-label" data-i18n="stat.ready">可用账号</span>
                 <span class="stat-badge is-success" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                 </span>
               </div>
               <div class="stat-value is-success" id="metricReady">0 / 0</div>
-              <div class="stat-hint" id="metricReadyHint">在线可派发账号</div>
+              <div class="stat-hint" id="metricReadyHint" data-i18n="stat.readyHint">在线可派发账号</div>
             </div>
             <div class="stat-card">
               <div class="stat-top">
-                <span class="stat-label">剩余总积分</span>
+                <span class="stat-label" data-i18n="stat.credits">剩余总积分</span>
                 <span class="stat-badge is-info" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
                 </span>
               </div>
               <div class="stat-value is-info" id="metricCredits">0</div>
-              <div class="stat-hint">跨账号可用余量汇总</div>
+              <div class="stat-hint" data-i18n="stat.creditsHint">跨账号可用余量汇总</div>
             </div>
             <div class="stat-card">
               <div class="stat-top">
-                <span class="stat-label">今日请求</span>
+                <span class="stat-label" data-i18n="stat.requests">今日请求</span>
                 <span class="stat-badge is-warning" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
                 </span>
@@ -103,32 +114,33 @@
             </div>
             <div class="stat-card">
               <div class="stat-top">
-                <span class="stat-label">异常 / 封禁</span>
+                <span class="stat-label" data-i18n="stat.risk">异常 / 封禁</span>
                 <span class="stat-badge is-danger" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
                 </span>
               </div>
               <div class="stat-value" id="metricRisk">0</div>
-              <div class="stat-hint">11140 封禁或吊销</div>
+              <div class="stat-hint" data-i18n="stat.riskHint">11140 封禁或吊销</div>
             </div>
           </div>
 
           <div class="toolbar">
-            <input id="accountSearch" class="input search-input" type="search" placeholder="搜索昵称 / UID">
-            <button id="filterToggleBtn" class="btn filter-toggle" type="button">筛选</button>
+            <input id="accountSearch" class="input search-input" type="search" placeholder="搜索昵称 / UID" data-i18n-placeholder="accounts.searchPlaceholder">
+            <button id="filterToggleBtn" class="btn filter-toggle" type="button" data-i18n="common.filter">筛选</button>
             <div id="secondaryFilters" class="secondary-filters">
-              <select id="filterStatus" class="select" aria-label="筛选状态">
-                <option value="">全部状态</option>
-                <option value="ready">可用</option>
-                <option value="cooling">冷却</option>
-                <option value="empty">耗尽</option>
-                <option value="banned">封禁</option>
-                <option value="revoked">已吊销</option>
-                <option value="disabled">停用</option>
+              <select id="filterStatus" class="select" aria-label="筛选状态" data-i18n-aria="accounts.filterStatusAria">
+                <option value="" data-i18n="status.all">全部状态</option>
+                <option value="ready" data-i18n="status.ready">可用</option>
+                <option value="cooling" data-i18n="status.cooling">冷却</option>
+                <option value="empty" data-i18n="status.empty">耗尽</option>
+                <option value="banned" data-i18n="status.banned">封禁</option>
+                <option value="revoked" data-i18n="status.revoked">已吊销</option>
+                <option value="disabled" data-i18n="status.disabled">停用</option>
               </select>
             </div>
             <div class="toolbar-spacer"></div>
-            <button id="btnRefreshList" class="btn btn-ghost btn-icon" type="button" aria-label="刷新列表" title="刷新">
+            <button id="btnCleanupAccounts" class="btn btn-ghost btn-sm" type="button" hidden title="一键移除已吊销或已过期账号" data-i18n-title="accounts.cleanupTitle">清理失效</button>
+            <button id="btnRefreshList" class="btn btn-ghost btn-icon" type="button" aria-label="刷新列表" data-i18n-aria="accounts.refreshAria" title="刷新" data-i18n-title="common.refresh">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
             </button>
           </div>
@@ -137,12 +149,13 @@
             <table class="data-table wb-first-left">
               <thead>
                 <tr>
-                  <th>账号 / UID</th>
-                  <th>状态</th>
-                  <th class="hide-xs">画像</th>
-                  <th class="hide-xs">出口代理</th>
-                  <th class="num">剩余积分</th>
-                  <th style="width:52px;text-align:center">启用</th>
+                  <th data-i18n="accounts.colAccount">账号 / UID</th>
+                  <th data-i18n="accounts.colStatus">状态</th>
+                  <th class="hide-xs" data-i18n="accounts.colActivity">导入 / 活动</th>
+                  <th class="hide-xs" data-i18n="accounts.colProfile">画像</th>
+                  <th class="hide-xs" data-i18n="accounts.colProxy">出口代理</th>
+                  <th class="num" data-i18n="accounts.colCredits">剩余积分</th>
+                  <th style="width:60px;text-align:center" data-i18n="accounts.colEnabled">启用</th>
                 </tr>
               </thead>
               <tbody id="accountsTbody"></tbody>
@@ -155,191 +168,540 @@
         <section id="viewRequests" class="view-panel" hidden>
           <div class="page-head">
             <div>
-              <h2 class="page-title">实时请求</h2>
-              <p class="page-desc">查看近期路由调用、状态码、耗时与 Token 消耗</p>
+              <h2 class="page-title" data-i18n="requests.title">实时请求</h2>
+              <p class="page-desc" data-i18n="requests.desc">查看近期路由调用、状态码、耗时与 Token 消耗</p>
             </div>
             <div class="head-actions">
-              <select id="filterReqStatus" class="select" aria-label="筛选结果">
-                <option value="">全部</option>
-                <option value="err">仅异常</option>
+              <select id="filterReqStatus" class="select select-compact" aria-label="筛选结果" data-i18n-aria="requests.filterAria">
+                <option value="" data-i18n="requests.filterAll">全部</option>
+                <option value="err" data-i18n="requests.filterErr">仅异常</option>
               </select>
-              <button id="btnClearLogs" class="btn" type="button">清空</button>
+              <button id="btnRefreshLogs" class="btn btn-ghost btn-icon btn-sm-icon" type="button" aria-label="刷新日志" data-i18n-aria="requests.refreshAria" title="刷新" data-i18n-title="common.refresh">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              </button>
+              <button id="btnClearLogs" class="btn btn-sm" type="button" data-i18n="requests.clearBtn">清空</button>
             </div>
           </div>
-          <div id="requestsTableWrap" class="table-wrap">
-            <table class="data-table mono wb-table-left" style="font-size:13px">
-              <thead>
-                <tr>
-                  <th>时间</th>
-                  <th>模型</th>
-                  <th class="hide-xs">账号</th>
-                  <th>状态</th>
-                  <th class="num">耗时</th>
-                  <th class="num hide-xs">Tokens</th>
-                </tr>
-              </thead>
-              <tbody id="requestsTbody"></tbody>
-            </table>
+
+          <div class="log-meta-bar">
+            <span id="reqLastUpdated" class="muted mono" style="font-size:12px">—</span>
+            <span id="reqAutoState" class="muted" style="font-size:12px"></span>
           </div>
-          <div id="requestsEmpty" class="empty-state" hidden>尚无请求记录。</div>
+
+          <!-- Usage Stats Summary Strip -->
+          <div class="stats-toolbar">
+            <div class="segmented" role="group" aria-label="统计时间范围" data-i18n-aria="stats.rangeAria">
+              <button type="button" class="seg-btn" data-stats-range="today" data-i18n="stats.rangeToday">今日</button>
+              <button type="button" class="seg-btn is-active" data-stats-range="24h" data-i18n="stats.range24h">近 24h</button>
+              <button type="button" class="seg-btn" data-stats-range="7d" data-i18n="stats.range7d">近 7d</button>
+              <button type="button" class="seg-btn" data-stats-range="all" data-i18n="stats.rangeAll">全部</button>
+            </div>
+            <span id="statsRetainedHint" class="muted mono" style="font-size:11px"></span>
+          </div>
+
+          <div class="stat-strip" aria-label="用量统计摘要" data-i18n-aria="stats.summaryAria">
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label" data-i18n="stats.requests">请求总数</span>
+                <span class="stat-badge is-info" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                </span>
+              </div>
+              <div class="stat-value" id="statsReqTotal">0</div>
+              <div class="stat-hint" id="statsReqHint">—</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label" data-i18n="stats.tokens">Token 消耗</span>
+                <span class="stat-badge is-warning" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                </span>
+              </div>
+              <div class="stat-value is-info" id="statsTokensTotal">0</div>
+              <div class="stat-hint" id="statsTokensHint">—</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label" data-i18n="stats.cacheRate">缓存命中率</span>
+                <span class="stat-badge is-success" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                </span>
+              </div>
+              <div class="stat-value is-success" id="statsCacheRate">0%</div>
+              <div class="stat-hint" id="statsCacheHint">—</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label" data-i18n="stats.latency">平均耗时</span>
+                <span class="stat-badge" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                </span>
+              </div>
+              <div class="stat-value" id="statsAvgLatency">0ms</div>
+              <div class="stat-hint" id="statsTtftHint">—</div>
+            </div>
+          </div>
+
+          <!-- Requests Sub-tabs -->
+          <div class="config-tabs" role="tablist" aria-label="日志与统计视图" data-i18n-aria="stats.tabsAria">
+            <button class="req-tab config-tab is-active" type="button" role="tab" data-req-tab="logs" aria-selected="true" data-i18n="stats.tabLogs">请求明细</button>
+            <button class="req-tab config-tab" type="button" role="tab" data-req-tab="models" aria-selected="false" data-i18n="stats.tabModels">按模型</button>
+            <button class="req-tab config-tab" type="button" role="tab" data-req-tab="accounts" aria-selected="false" data-i18n="stats.tabAccounts">按账号</button>
+            <button class="req-tab config-tab" type="button" role="tab" data-req-tab="trend" aria-selected="false" data-i18n="stats.tabTrend">近 24h 趋势</button>
+          </div>
+
+          <div class="req-pane" data-req-pane="logs">
+            <div id="requestsTableWrap" class="table-wrap">
+              <table class="data-table mono wb-table-left" style="font-size:13px">
+                <thead>
+                  <tr>
+                    <th data-i18n="requests.colTime">时间</th>
+                    <th data-i18n="requests.colModel">模型</th>
+                    <th class="hide-xs" data-i18n="requests.colAccount">账号</th>
+                    <th data-i18n="requests.colStatus">状态</th>
+                    <th class="num" data-i18n="requests.colLatency">耗时</th>
+                    <th class="num hide-xs" data-i18n="requests.colCache">缓存</th>
+                    <th class="num hide-xs" data-i18n="requests.colTokens">Tokens</th>
+                  </tr>
+                </thead>
+                <tbody id="requestsTbody"></tbody>
+              </table>
+            </div>
+            <div id="requestsEmpty" class="empty-state" hidden data-i18n="requests.empty">尚无请求记录。</div>
+          </div>
+
+          <div class="req-pane" data-req-pane="models" hidden>
+            <div class="table-wrap">
+              <table class="data-table mono" style="font-size:13px">
+                <thead>
+                  <tr>
+                    <th data-i18n="stats.colModel">模型</th>
+                    <th class="num" data-i18n="stats.colReqs">请求</th>
+                    <th class="num hide-xs" data-i18n="stats.colSuccess">成功率</th>
+                    <th class="num" data-i18n="stats.colTokens">Tokens</th>
+                    <th class="num" data-i18n="stats.colCacheRate">缓存率</th>
+                    <th class="num hide-xs" data-i18n="stats.colLatency">平均耗时 / TTFT</th>
+                  </tr>
+                </thead>
+                <tbody id="statsModelsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="req-pane" data-req-pane="accounts" hidden>
+            <div class="table-wrap">
+              <table class="data-table mono" style="font-size:13px">
+                <thead>
+                  <tr>
+                    <th data-i18n="stats.colAccount">账号</th>
+                    <th class="num" data-i18n="stats.colReqs">请求</th>
+                    <th class="num hide-xs" data-i18n="stats.colSuccess">成功率</th>
+                    <th class="num" data-i18n="stats.colTokens">Tokens</th>
+                    <th class="num" data-i18n="stats.colCacheRate">缓存率</th>
+                    <th class="num hide-xs" data-i18n="stats.colAvgLatency">平均耗时</th>
+                  </tr>
+                </thead>
+                <tbody id="statsAccountsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="req-pane" data-req-pane="trend" hidden>
+            <div class="surface-panel">
+              <div class="panel-head">
+                <h3 data-i18n="stats.trendTitle">近 24 小时请求与缓存趋势</h3>
+                <div class="trend-legend">
+                  <span class="legend-item"><span class="legend-dot is-req"></span><span data-i18n="stats.legendReq">请求量</span></span>
+                  <span class="legend-item"><span class="legend-dot is-cache"></span><span data-i18n="stats.legendCache">缓存命中率</span></span>
+                </div>
+              </div>
+              <div id="statsTrendChart" class="trend-chart" aria-label="24 小时趋势图"></div>
+            </div>
+          </div>
         </section>
 
-        <!-- Access & Proxies View -->
+        <!-- Access & Settings View -->
         <section id="viewAccess" class="view-panel" hidden>
           <div class="page-head">
             <div>
-              <h2 class="page-title">接入与代理</h2>
-              <p class="page-desc">客户端 Base URL、API Key 鉴权、独立代理槽与连坐急停策略</p>
+              <h2 class="page-title" data-i18n="access.title">配置与接入</h2>
+              <p class="page-desc" data-i18n="access.desc">界面偏好、调度策略、API Key 鉴权、独立代理池与可用模型</p>
             </div>
           </div>
 
-          <div class="section-grid">
+          <!-- Segmented Sub-navigation Tabs -->
+          <div class="config-tabs" role="tablist" aria-label="配置分区" data-i18n-aria="access.tabsAria">
+            <button class="config-tab is-active" type="button" role="tab" data-config-tab="general" aria-selected="true" data-i18n="tab.general">策略与偏好</button>
+            <button class="config-tab" type="button" role="tab" data-config-tab="access" aria-selected="false" data-i18n="tab.access">接入与密钥</button>
+            <button class="config-tab" type="button" role="tab" data-config-tab="proxies" aria-selected="false">
+              <span data-i18n="tab.proxies">代理池</span>
+              <span class="tab-count mono" id="tabCountProxies">0</span>
+            </button>
+            <button class="config-tab" type="button" role="tab" data-config-tab="models" aria-selected="false">
+              <span data-i18n="tab.models">模型目录</span>
+              <span class="tab-count mono" id="tabCountModels">0</span>
+            </button>
+            <button class="config-tab" type="button" role="tab" data-config-tab="about" aria-selected="false" data-i18n="tab.about">关于</button>
+          </div>
+
+          <!-- Tab: General (Preferences & Gateway Strategy) -->
+          <div class="config-pane" data-config-pane="general">
+            <div class="section-grid">
+              <!-- Interface & Refresh Preferences -->
+              <div class="surface-panel">
+                <div class="panel-head">
+                  <h3 data-i18n="pref.title">界面与刷新偏好</h3>
+                  <span class="panel-tag mono" data-i18n="pref.localTag">本地保存</span>
+                </div>
+
+                <div class="pref-row">
+                  <div class="pref-info">
+                    <span class="pref-label" data-i18n="pref.lang">界面语言</span>
+                    <span class="field-hint" data-i18n="pref.langHint">切换控制台全部文案与状态提示</span>
+                  </div>
+                  <div class="segmented" role="group" aria-label="界面语言" data-i18n-aria="pref.lang">
+                    <button type="button" class="seg-btn is-active" data-set-lang="zh-CN">简体中文</button>
+                    <button type="button" class="seg-btn" data-set-lang="en">English</button>
+                  </div>
+                </div>
+
+                <div class="pref-divider"></div>
+
+                <div class="pref-row">
+                  <div class="pref-info">
+                    <span class="pref-label" data-i18n="pref.theme">外观主题</span>
+                    <span class="field-hint" data-i18n="pref.themeHint">支持亮色与暗色低对比度配色</span>
+                  </div>
+                  <div class="segmented" role="group" aria-label="外观主题" data-i18n-aria="pref.theme">
+                    <button type="button" class="seg-btn" data-set-theme="light" data-i18n="theme.light">亮色</button>
+                    <button type="button" class="seg-btn" data-set-theme="dark" data-i18n="theme.dark">暗色</button>
+                  </div>
+                </div>
+
+                <div class="pref-divider"></div>
+
+                <div class="pref-row">
+                  <div class="pref-info">
+                    <label class="pref-label" for="prefLogRefresh" data-i18n="pref.logRefresh">调用日志自动刷新</label>
+                    <span class="field-hint" data-i18n="pref.logRefreshHint">仅在「实时请求」页面可见时轮询</span>
+                  </div>
+                  <select id="prefLogRefresh" class="select select-compact">
+                    <option value="0" data-i18n="refresh.off">关闭</option>
+                    <option value="2" data-i18n="refresh.2s">每 2 秒</option>
+                    <option value="5" data-i18n="refresh.5s">每 5 秒</option>
+                    <option value="10" data-i18n="refresh.10s">每 10 秒</option>
+                    <option value="30" data-i18n="refresh.30s">每 30 秒</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Gateway Strategy -->
+              <div class="surface-panel">
+                <div class="panel-head">
+                  <h3 data-i18n="policy.title">网关策略</h3>
+                  <span class="panel-tag mono" data-i18n="policy.serverTag">服务端</span>
+                </div>
+                <form id="settingsForm" class="settings-form">
+                  <div class="settings-grid">
+                    <div class="field-row">
+                      <div class="field-label-row">
+                        <label class="field-label" for="setScheduleMode" data-i18n="policy.scheduleMode">调度模式</label>
+                        <span class="help-tip" tabindex="0" aria-label="调度模式说明">
+                          <span class="help-tip-icon">?</span>
+                          <span class="help-tip-pop" role="tooltip" data-i18n="policy.scheduleTip">有独立代理选「会话粘性轮询」，均摊并发压力；没有买代理、全走本机直连 IP，强烈建议选「单号独占」——锁死 1 个号用到耗尽或异常再冷却切号，最像真人使用。</span>
+                        </span>
+                      </div>
+                      <select id="setScheduleMode" class="select" style="width:100%">
+                        <option value="round_robin" data-i18n="policy.roundRobin">会话粘性轮询（有代理推荐）</option>
+                        <option value="single_active" data-i18n="policy.singleActive">单号独占（无代理直连推荐）</option>
+                      </select>
+                      <span class="field-hint" data-i18n="policy.scheduleHint">多代理下分散并发，直连建议单号独占</span>
+                    </div>
+                    <div class="field-row">
+                      <div class="field-label-row">
+                        <label class="field-label" for="setSwitchCool" data-i18n="policy.switchCool">切号冷却 (秒)</label>
+                        <span class="help-tip" tabindex="0" aria-label="切号冷却说明">
+                          <span class="help-tip-icon">?</span>
+                          <span class="help-tip-pop" role="tooltip" data-i18n="policy.switchCoolTip">单号独占模式下切换账号前的静默等待时间。避免同一 IP 秒级换号触发风控，直连建议保留 60～300 秒；设 0 表示不等待。</span>
+                        </span>
+                      </div>
+                      <input id="setSwitchCool" class="input" type="number" min="0" max="3600" value="60">
+                      <span class="field-hint" data-i18n="policy.switchCoolHint">异常触发切号后旧号静默时间</span>
+                    </div>
+                    <div class="field-row">
+                      <div class="field-label-row">
+                        <label class="field-label" for="setConc" data-i18n="policy.conc">单号并发</label>
+                        <span class="help-tip" tabindex="0" aria-label="单号并发说明">
+                          <span class="help-tip-icon">?</span>
+                          <span class="help-tip-pop" role="tooltip" data-i18n="policy.concTip">同一账号允许同时进行中的最大请求数。官方 CLI 默认串行对话，保持 1 最安全；调高容易触发限流或异常风控。</span>
+                        </span>
+                      </div>
+                      <input id="setConc" class="input" type="number" min="1" max="10" value="1">
+                      <span class="field-hint" data-i18n="policy.concHint">范围 1..10，建议保持 1 降低风控</span>
+                    </div>
+                    <div class="field-row">
+                      <div class="field-label-row">
+                        <label class="field-label" for="setHold" data-i18n="policy.hold">连坐急停 (秒)</label>
+                        <span class="help-tip" tabindex="0" aria-label="连坐急停说明">
+                          <span class="help-tip-icon">?</span>
+                          <span class="help-tip-pop" role="tooltip" data-i18n="policy.holdTip">某个账号命中 11140 风控封禁后，立即禁用该号并暂停同区域（cn 或 intl）派发的时长。避免立刻换号硬撞引发连坐封号，建议 300 秒；设 0 则只禁用当前号不暂停整区。</span>
+                        </span>
+                      </div>
+                      <input id="setHold" class="input" type="number" min="0" max="86400" value="300">
+                      <span class="field-hint" data-i18n="policy.holdHint">命中 11140 后全区域暂停派发</span>
+                    </div>
+                  </div>
+                  <div class="pref-divider"></div>
+                  <div class="field-row">
+                    <div class="field-label-row">
+                      <label class="field-label" for="setDeviceTokenFile" data-i18n="policy.deviceTokenFile">设备 Token 文件 (X-Device-Token)</label>
+                      <span class="help-tip" tabindex="0" aria-label="设备 Token 文件说明">
+                        <span class="help-tip-icon">?</span>
+                        <span class="help-tip-pop" role="tooltip" data-i18n="policy.deviceTokenTip">指向外部脚本每 3 分钟原子写入的单行纯文本文件（≤ 1KB，如 /turing-token/device-token.txt）。网关每 60 秒热读一次，仅对国内版 (CN) 生效，国际版默认关闭。多账号共享同一文件在上游视角等同同一设备，请配合「单号独占」使用；已触发 12153 的账号需重新登录。</span>
+                      </span>
+                    </div>
+                    <div class="inline-form">
+                      <input id="setDeviceTokenFile" class="input mono" type="text" placeholder="/turing-token/device-token.txt（留空关闭）" data-i18n-placeholder="policy.deviceTokenPlaceholder">
+                      <button id="btnReloadDeviceToken" class="btn btn-ghost" type="button" data-i18n="policy.deviceTokenReload">重新加载</button>
+                    </div>
+                    <div class="field-label-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:4px">
+                      <label class="checkbox-pill">
+                        <input id="setDeviceTokenIntl" type="checkbox">
+                        <span data-i18n="policy.deviceTokenIntl">国际版也启用（默认关闭）</span>
+                      </label>
+                      <span id="deviceTokenStatusLine" class="field-hint mono" data-i18n="policy.deviceTokenUnconfigured">未配置</span>
+                    </div>
+                  </div>
+                  <div class="pref-divider"></div>
+                  <div class="field-row">
+                    <label class="field-label" for="setNewPassword" data-i18n="policy.password">修改管理密码</label>
+                    <input id="setNewPassword" class="input" type="password" placeholder="新管理密码（至少 8 位，留空不改）" data-i18n-placeholder="policy.passwordPlaceholder" minlength="8">
+                  </div>
+                  <div class="panel-foot">
+                    <span class="field-hint" data-i18n="policy.saveHint">保存后立即生效，修改密码会下线其它设备</span>
+                    <button class="btn btn-primary" type="submit" data-i18n="policy.saveBtn">保存策略</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab: Access & API Keys -->
+          <div class="config-pane" data-config-pane="access" hidden>
             <div class="surface-panel">
-              <h3>客户端接入</h3>
+              <div class="panel-head">
+                <h3 data-i18n="client.title">客户端接入</h3>
+                <span class="panel-tag mono">OpenAI Compatible</span>
+              </div>
+              <div class="settings-grid">
+                <div class="field-row">
+                  <span class="field-label">Base URL</span>
+                  <div class="copy-field">
+                    <code id="accessBaseUrl">http://127.0.0.1:8788/v1</code>
+                    <button class="btn btn-icon" type="button" data-copy-target="accessBaseUrl" aria-label="复制 Base URL" data-i18n-aria="client.copyBaseAria">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <span class="field-label" data-i18n="client.specLabel">CLI 2.192.0 锁死规范</span>
+                  <div class="spec-strip">
+                    <span class="spec-chip mono">CLI 2.192.0</span>
+                    <span class="spec-chip mono">cli_local</span>
+                    <span class="spec-chip mono">SDK 7.39.0</span>
+                    <span class="spec-chip" data-i18n="client.specTls">独立 TLS</span>
+                  </div>
+                </div>
+              </div>
               <div class="field-row">
-                <span class="field-label">Base URL</span>
-                <div class="copy-field">
-                  <code id="accessBaseUrl">http://127.0.0.1:8788/v1</code>
-                  <button class="btn btn-icon" type="button" data-copy-target="accessBaseUrl" aria-label="复制 Base URL">
+                <span class="field-label" data-i18n="client.curlLabel">快速验证命令</span>
+                <div class="code-copy-box">
+                  <code id="accessCurlSnippet" class="mono">curl http://127.0.0.1:8788/v1/models -H "Authorization: Bearer sk-ccp-..."</code>
+                  <button class="btn btn-ghost btn-icon" type="button" data-copy-target="accessCurlSnippet" aria-label="复制 cURL 命令" data-i18n-aria="client.copyCurlAria">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                   </button>
                 </div>
               </div>
-              <div class="field-row">
-                <span class="field-label">CLI 2.192.0 锁死规范</span>
-                <p class="muted" style="margin:0;font-size:13px;line-height:1.55">
-                  全链路固定 <code class="mono">CodeBuddy CLI 2.192.0</code> / <code class="mono">X-Feature-Module: cli_local</code> / OpenAI SDK <code class="mono">7.39.0</code>；不发桌面 UA、不调签到接口、每号独立 TLS 连接。
-                </p>
-              </div>
             </div>
 
             <div class="surface-panel">
-              <h3>网关策略</h3>
-              <form id="settingsForm" style="display:flex;flex-direction:column;gap:10px">
-                <div class="inline-form">
-                  <div class="field-row" style="flex:1">
-                    <label class="field-label" for="setScheduleMode">调度模式</label>
-                    <select id="setScheduleMode" class="select">
-                      <option value="round_robin">会话粘性轮询（有代理推荐）</option>
-                      <option value="single_active">单号独占（无代理直连推荐）</option>
-                    </select>
-                  </div>
-                  <div class="field-row" style="flex:1">
-                    <label class="field-label" for="setSwitchCool">切号冷却 (秒)</label>
-                    <input id="setSwitchCool" class="input" type="number" min="0" max="3600" value="60">
-                  </div>
-                </div>
-                <div class="inline-form">
-                  <div class="field-row" style="flex:1">
-                    <label class="field-label" for="setConc">单号并发</label>
-                    <input id="setConc" class="input" type="number" min="1" max="10" value="1">
-                  </div>
-                  <div class="field-row" style="flex:1">
-                    <label class="field-label" for="setHold">连坐急停 (秒)</label>
-                    <input id="setHold" class="input" type="number" min="0" max="86400" value="300">
-                  </div>
-                </div>
-                <div class="inline-form">
-                  <input id="setNewPassword" class="input" type="password" placeholder="新管理密码（至少 8 位，留空不改）" minlength="8">
-                  <button class="btn btn-primary" type="submit">保存策略</button>
-                </div>
+              <div class="panel-head">
+                <h3>API Key</h3>
+                <span id="keysCountTag" class="panel-tag mono">0</span>
+              </div>
+              <form id="keyForm" class="inline-form">
+                <input id="newKeyName" class="input" type="text" placeholder="名称，例如 Zcode / Hermes" data-i18n-placeholder="keys.namePlaceholder" required>
+                <button class="btn btn-primary" type="submit" data-i18n="keys.createBtn">创建密钥</button>
               </form>
+              <div id="keysList" class="row-list"></div>
             </div>
           </div>
 
-          <div class="surface-panel">
-            <h3>API Key</h3>
-            <form id="keyForm" class="inline-form">
-              <input id="newKeyName" class="input" type="text" placeholder="名称，例如 Zcode / Hermes" required>
-              <button class="btn btn-primary" type="submit">创建密钥</button>
-            </form>
-            <div id="keysList" class="row-list"></div>
+          <!-- Tab: Proxies -->
+          <div class="config-pane" data-config-pane="proxies" hidden>
+            <div class="surface-panel">
+              <div class="panel-head">
+                <h3 data-i18n="proxies.title">独立代理槽</h3>
+                <span class="panel-tag mono" data-i18n="proxies.hintTag">支持 {uid} 粘性占位符</span>
+              </div>
+              <form id="proxyForm" class="inline-form">
+                <input id="newProxyName" class="input" type="text" placeholder="备注名，如 广州家宽-1" data-i18n-placeholder="proxies.namePlaceholder" style="max-width:200px">
+                <input id="newProxyUrl" class="input" type="text" placeholder="http://user:pass@host:port 或 socks5h://host:port" data-i18n-placeholder="proxies.urlPlaceholder" required>
+                <button class="btn btn-primary" type="submit" data-i18n="proxies.addBtn">添加代理</button>
+              </form>
+              <div id="proxiesList" class="row-list"></div>
+            </div>
           </div>
 
-          <div class="surface-panel">
-            <h3>独立代理槽（支持 <code class="mono">{uid}</code> 粘性占位符）</h3>
-            <form id="proxyForm" class="inline-form">
-              <input id="newProxyName" class="input" type="text" placeholder="备注名，如 广州家宽-1" style="max-width:200px">
-              <input id="newProxyUrl" class="input" type="text" placeholder="http://user:pass@host:port 或 socks5h://host:port" required>
-              <button class="btn btn-primary" type="submit">添加代理</button>
-            </form>
-            <div id="proxiesList" class="row-list"></div>
+          <!-- Tab: Models -->
+          <div class="config-pane" data-config-pane="models" hidden>
+            <div class="surface-panel">
+              <div class="panel-head">
+                <h3>
+                  <span data-i18n="models.title">可用模型目录（国内 CN）</span>
+                  <span id="modelsCount" class="muted mono" style="font-size:12px;font-weight:400;margin-left:6px"></span>
+                </h3>
+              </div>
+              <div class="toolbar">
+                <input id="modelSearch" class="input search-input" type="search" placeholder="搜索模型 ID 或名称" data-i18n-placeholder="models.searchPlaceholder">
+                <label class="checkbox-pill">
+                  <input id="modelFreeOnly" type="checkbox">
+                  <span data-i18n="models.freeOnly">仅看免费</span>
+                </label>
+              </div>
+              <div id="modelsList" class="table-wrap" style="border-top:0">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th data-i18n="models.colId">模型 ID（点击复制）</th>
+                      <th class="hide-xs" data-i18n="models.colName">名称</th>
+                      <th data-i18n="models.colCredits">积分倍率</th>
+                      <th class="num" data-i18n="models.colContext">上下文</th>
+                      <th class="hide-xs" data-i18n="models.colCaps">能力</th>
+                    </tr>
+                  </thead>
+                  <tbody id="modelsTbody"></tbody>
+                </table>
+              </div>
+              <p class="muted" style="margin:0;font-size:12px" data-i18n="models.note">注：目录同步自官方国内版 /v3/config 快照，含免费（x0.00）与扣积分倍率模型；实际可用范围以上游账号套餐权限与余额为准。</p>
+            </div>
           </div>
 
-          <div class="surface-panel">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-              <h3 style="margin:0">可用模型目录（国内 CN） <span id="modelsCount" class="muted mono" style="font-size:12px;font-weight:400"></span></h3>
+          <!-- Tab: About -->
+          <div class="config-pane" data-config-pane="about" hidden>
+            <div class="section-grid">
+              <div class="surface-panel">
+                <div class="panel-head">
+                  <h3 data-i18n="about.projectTitle">关于项目</h3>
+                  <span class="panel-tag mono">CLI 2.192.0</span>
+                </div>
+                <div class="about-hero">
+                  <img class="brand-logo is-lg" src="/workbuddy-logo.svg" alt="WorkBuddy" width="40" height="40">
+                  <div class="about-hero-meta">
+                    <div class="about-name">WorkBuddy CLI Proxy</div>
+                    <div class="mono muted" style="font-size:12px">codebuddy-cli-proxy</div>
+                  </div>
+                </div>
+                <p class="about-desc" data-i18n="about.projectDesc">零第三方依赖、纯 Go 单二进制的 CodeBuddy CLI 2.192.0 纯净反代网关。针对多账号隔离与防连坐场景做了定制化开发，移除桌面端与 VSCode 历史包袱。</p>
+                <div class="spec-strip">
+                  <span class="spec-chip mono">Go 1.22</span>
+                  <span class="spec-chip mono">Zero Deps</span>
+                  <span class="spec-chip" data-i18n="about.chipTls">独立 TLS 代理槽</span>
+                  <span class="spec-chip" data-i18n="about.chipLinux">默认 Linux 画像</span>
+                </div>
+                <div class="pref-divider"></div>
+                <div class="pref-row">
+                  <div class="pref-info">
+                    <span class="pref-label" data-i18n="about.repoLabel">GitHub 仓库</span>
+                    <span class="field-hint" data-i18n="about.repoHint">源码、说明与后续版本发布地址</span>
+                  </div>
+                  <div id="aboutRepoLink" class="about-link-slot"></div>
+                </div>
+              </div>
+
+              <div class="surface-panel">
+                <div class="panel-head">
+                  <h3 data-i18n="about.refsTitle">参考与致谢</h3>
+                  <span class="panel-tag mono" data-i18n="about.refsTag">定制化开发</span>
+                </div>
+                <div class="about-ref-list">
+                  <div class="about-ref-item">
+                    <div class="about-ref-head">
+                      <span class="about-ref-name">WorkBuddy Manager</span>
+                      <span class="panel-tag" data-i18n="about.refUiRole">UI 参考</span>
+                    </div>
+                    <p class="field-hint" data-i18n="about.refUiDesc">参考其无侧栏居中工作台、顶部工具胶囊与底部 Floating Dock 导航布局，并在此基础上适配本项目的双语与亮/暗主题控制台。</p>
+                    <div id="aboutRefUiLink" class="about-link-slot"></div>
+                  </div>
+                  <div class="pref-divider"></div>
+                  <div class="about-ref-item">
+                    <div class="about-ref-head">
+                      <span class="about-ref-name">WorkBuddy2 API-Hub</span>
+                      <span class="panel-tag" data-i18n="about.refCoreRole">内核反代参考</span>
+                    </div>
+                    <p class="field-hint" data-i18n="about.refCoreDesc">参考其核心反代运行与调度思路，随后完成纯 CLI 2.192.0 协议锁死、去除桌面端任务/打卡、图灵盾 Linux 画像与防连坐急停等定制化开发。</p>
+                    <div id="aboutRefCoreLink" class="about-link-slot"></div>
+                  </div>
+                </div>
+                <div class="pref-divider"></div>
+                <p class="muted" style="margin:0;font-size:12px" data-i18n="about.disclaimer">本项目仅用于技术学习与个人代理网关场景，请合理使用并遵守上游服务条款。</p>
+              </div>
             </div>
-            <div id="modelsList" class="table-wrap" style="border-top:0">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>模型 ID（点击复制）</th>
-                    <th class="hide-xs">名称</th>
-                    <th>积分倍率</th>
-                    <th class="num">上下文</th>
-                    <th class="hide-xs">能力</th>
-                  </tr>
-                </thead>
-                <tbody id="modelsTbody"></tbody>
-              </table>
-            </div>
-            <p class="muted" style="margin:0;font-size:12px">注：目录同步自官方国内版 <code class="mono">/v3/config</code> 快照，含免费（<code class="mono">x0.00</code>）与扣积分倍率模型；实际可用范围以上游账号套餐权限与余额为准。</p>
           </div>
         </section>
       </main>
     </div>
 
-    <!-- Desktop Floating Dock (WorkBuddy Manager signature navigation) -->
-    <nav class="floating-dock" id="floatingDock" aria-label="主导航">
+    <!-- Desktop Floating Dock -->
+    <nav class="floating-dock" id="floatingDock" aria-label="主导航" data-i18n-aria="nav.aria">
       <span class="dock-indicator" id="dockIndicator" aria-hidden="true"></span>
-      <button class="dock-item is-active" data-view="accounts" type="button" title="账号队列">
+      <button class="dock-item is-active" data-view="accounts" type="button" title="账号队列" data-i18n-title="nav.accounts">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        <span class="dock-label">账号队列</span>
+        <span class="dock-label" data-i18n="nav.accounts">账号队列</span>
         <span class="dock-count" id="navCountAccounts">0</span>
       </button>
-      <button class="dock-item" data-view="requests" type="button" title="实时请求">
+      <button class="dock-item" data-view="requests" type="button" title="实时请求" data-i18n-title="nav.requests">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-        <span class="dock-label">实时请求</span>
+        <span class="dock-label" data-i18n="nav.requests">实时请求</span>
         <span class="dock-count" id="navCountRequests">0</span>
       </button>
       <span class="dock-divider" aria-hidden="true"></span>
-      <button class="dock-item" data-view="access" type="button" title="接入与代理">
+      <button class="dock-item" data-view="access" type="button" title="配置与接入" data-i18n-title="nav.access">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
-        <span class="dock-label">接入与代理</span>
+        <span class="dock-label" data-i18n="nav.access">配置与接入</span>
       </button>
       <span class="dock-divider" aria-hidden="true"></span>
-      <button class="dock-item dock-item-muted" id="logoutBtn" type="button" title="退出登录" aria-label="退出登录">
+      <button class="dock-item dock-item-muted" id="logoutBtn" type="button" title="退出登录" data-i18n-title="nav.logoutTitle" aria-label="退出登录" data-i18n-aria="nav.logoutTitle">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-        <span class="dock-label">退出</span>
+        <span class="dock-label" data-i18n="nav.logout">退出</span>
       </button>
     </nav>
 
     <!-- Mobile Floating Dock FAB & Popup Menu -->
     <div class="dock-mobile-wrap" id="dockMobileWrap">
       <div class="dock-mobile-menu" id="dockMobileMenu" role="menu" hidden>
-        <div class="dock-menu-group">总览与调度</div>
+        <div class="dock-menu-group" data-i18n="nav.groupOverview">总览与调度</div>
         <button class="dock-menu-item is-active" data-view="accounts" type="button" role="menuitem">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-          <span>账号队列</span>
+          <span data-i18n="nav.accounts">账号队列</span>
           <span class="nav-count" id="mobileCountAccounts">0</span>
         </button>
         <button class="dock-menu-item" data-view="requests" type="button" role="menuitem">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-          <span>实时请求</span>
+          <span data-i18n="nav.requests">实时请求</span>
           <span class="nav-count" id="mobileCountRequests">0</span>
         </button>
-        <div class="dock-menu-group">网关与安全</div>
+        <div class="dock-menu-group" data-i18n="nav.groupSystem">网关与安全</div>
         <button class="dock-menu-item" data-view="access" type="button" role="menuitem">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/></svg>
-          <span>接入与代理</span>
+          <span data-i18n="nav.access">配置与接入</span>
         </button>
         <button class="dock-menu-item" id="mobileLogoutBtn" type="button" role="menuitem">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-          <span>退出登录</span>
+          <span data-i18n="nav.logoutTitle">退出登录</span>
         </button>
       </div>
-      <button id="dockMobileFab" class="dock-mobile-fab" type="button" aria-label="打开导航菜单" aria-expanded="false">
+      <button id="dockMobileFab" class="dock-mobile-fab" type="button" aria-label="打开导航菜单" data-i18n-aria="nav.openMenuAria" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
       </button>
     </div>
@@ -347,48 +709,66 @@
 
   <!-- Account Inspector Drawer -->
   <div id="drawerBackdrop" class="overlay-backdrop" hidden></div>
-  <aside id="inspectorDrawer" class="drawer" aria-label="账号详情" hidden>
+  <aside id="inspectorDrawer" class="drawer" aria-label="账号详情" data-i18n-aria="drawer.aria" hidden>
     <div class="drawer-head">
       <div>
         <h3 class="drawer-title" id="drawerTitle">账号详情</h3>
         <div class="uid-code" id="drawerSub" style="margin-top:4px"></div>
       </div>
-      <button id="drawerCloseBtn" class="btn btn-ghost btn-icon" type="button" aria-label="关闭抽屉">
+      <button id="drawerCloseBtn" class="btn btn-ghost btn-icon" type="button" aria-label="关闭抽屉" data-i18n-aria="drawer.closeAria">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
     <div class="drawer-body">
       <div class="drawer-actions">
-        <button id="btnProbeAccount" class="btn btn-primary btn-sm" type="button">测试对话</button>
-        <button id="btnRefreshToken" class="btn btn-sm" type="button">刷新 Token</button>
-        <button id="btnFetchCredits" class="btn btn-sm" type="button" title="官方 CLI 2.192.0 不含此接口，平时遇 402/14018 会自动切号，非必要不建议调用">查余额 (非CLI)</button>
-        <button id="btnUnbanAccount" class="btn btn-sm" type="button" hidden>解除封禁</button>
-        <button id="btnDeleteAccount" class="btn btn-danger btn-sm" type="button">删除</button>
+        <button id="btnProbeAccount" class="btn btn-primary btn-sm" type="button" data-i18n="drawer.testBtn">测试对话</button>
+        <button id="btnRefreshToken" class="btn btn-sm" type="button" data-i18n="drawer.refreshTokenBtn">刷新 Token</button>
+        <button id="btnFetchCredits" class="btn btn-sm" type="button" title="官方 CLI 2.192.0 不含此接口，平时遇 402/14018 会自动切号，非必要不建议调用" data-i18n-title="drawer.creditsTitle" data-i18n="drawer.creditsBtn">查余额 (非CLI)</button>
+        <button id="btnUnbanAccount" class="btn btn-sm" type="button" hidden data-i18n="drawer.unbanBtn">解除封禁</button>
+        <button id="btnDeleteAccount" class="btn btn-danger btn-sm" type="button" data-i18n="common.delete">删除</button>
       </div>
 
       <div id="probeResult" class="probe-result" hidden></div>
 
+      <div id="drawerAlert" class="drawer-alert" hidden></div>
+
+      <div class="header-inspector">
+        <div class="header-inspector-head">
+          <span data-i18n="drawer.lifecycleTitle">生命周期与状态明细</span>
+          <span id="drawerStatusPill" class="mono"></span>
+        </div>
+        <dl id="drawerLifecycle" class="header-kv inspector-kv"></dl>
+      </div>
+
+      <div class="header-inspector">
+        <div class="header-inspector-head">
+          <span data-i18n="drawer.profileTitle">凭证与设备画像</span>
+          <span id="drawerRefreshSrc" class="mono"></span>
+        </div>
+        <dl id="drawerProfile" class="header-kv inspector-kv"></dl>
+      </div>
+
       <div class="field-row">
-        <label class="field-label" for="drawerProxySlot">绑定代理槽</label>
+        <label class="field-label" for="drawerProxySlot" data-i18n="drawer.proxySlot">绑定代理槽</label>
         <select id="drawerProxySlot" class="select" style="width:100%"></select>
       </div>
 
       <div class="field-row">
-        <label class="field-label" for="drawerProxyUrl">自定义单号代理 URL（可选，优先于代理槽）</label>
-        <input id="drawerProxyUrl" class="input mono" type="text" placeholder="http://user:pass@host:port 或 socks5h://host:port" style="font-size:13px">
+        <label class="field-label" for="drawerProxyUrl" data-i18n="drawer.proxyUrl">自定义单号代理 URL（可选，优先于代理槽）</label>
+        <input id="drawerProxyUrl" class="input mono" type="text" placeholder="http://user:pass@host:port 或 socks5h://host:port" data-i18n-placeholder="proxies.urlPlaceholder" style="font-size:13px">
       </div>
 
       <div class="field-row">
-        <label class="field-label" for="drawerNote">备注</label>
+        <label class="field-label" for="drawerNote" data-i18n="drawer.note">备注</label>
         <div class="inline-form">
-          <input id="drawerNote" class="input" type="text" placeholder="客户 / 批次备注">
-          <button id="btnSaveAccountMeta" class="btn btn-primary btn-sm" type="button">保存</button>
+          <input id="drawerNote" class="input" type="text" placeholder="客户 / 批次备注" data-i18n-placeholder="drawer.notePlaceholder">
+          <button id="btnSaveAccountMeta" class="btn btn-primary btn-sm" type="button" data-i18n="common.save">保存</button>
         </div>
       </div>
 
       <div class="header-inspector">
         <div class="header-inspector-head">
-          <span>CLI 2.192.0 实际出站头预览</span>
+          <span data-i18n="drawer.headerPreview">CLI 2.192.0 实际出站头预览</span>
           <span id="drawerTuringLabel" class="mono"></span>
         </div>
         <dl id="drawerHeaders" class="header-kv"></dl>
@@ -399,14 +779,14 @@
   <!-- Import Modal -->
   <div id="importModal" class="modal-backdrop" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="importTitle">
-      <h3 id="importTitle" class="modal-title">导入账号 JSON</h3>
-      <div id="importDropZone" class="drop-zone">点击选择 JSON 文件，或直接拖拽到这里</div>
+      <h3 id="importTitle" class="modal-title" data-i18n="import.title">导入账号 JSON</h3>
+      <div id="importDropZone" class="drop-zone" data-i18n="import.dropZone">点击选择 JSON 文件，或直接拖拽到这里</div>
       <input id="importFileInput" type="file" accept=".json,application/json" hidden>
-      <textarea id="importTextarea" class="textarea" placeholder="支持粘贴 account-oauth-hub 的 clean / 86json / workbuddy-accounts JSON"></textarea>
+      <textarea id="importTextarea" class="textarea" placeholder="支持粘贴 account-oauth-hub 的 clean / 86json / workbuddy-accounts JSON" data-i18n-placeholder="import.placeholder"></textarea>
       <p id="importError" class="login-error" hidden></p>
       <div class="modal-foot">
-        <button id="importCancelBtn" class="btn" type="button">取消</button>
-        <button id="importSubmitBtn" class="btn btn-primary" type="button">开始导入</button>
+        <button id="importCancelBtn" class="btn" type="button" data-i18n="common.cancel">取消</button>
+        <button id="importSubmitBtn" class="btn btn-primary" type="button" data-i18n="import.submit">开始导入</button>
       </div>
     </div>
   </div>
@@ -414,20 +794,20 @@
   <!-- Custom Edit Proxy Modal -->
   <div id="editProxyModal" class="modal-backdrop" hidden>
     <div class="modal-card" style="max-width:460px" role="dialog" aria-modal="true" aria-labelledby="editProxyTitle">
-      <h3 id="editProxyTitle" class="modal-title">编辑代理槽</h3>
+      <h3 id="editProxyTitle" class="modal-title" data-i18n="editProxy.title">编辑代理槽</h3>
       <form id="editProxyForm" style="display:flex;flex-direction:column;gap:12px">
         <div class="field-row">
-          <label class="field-label" for="editProxyName">备注名</label>
-          <input id="editProxyName" class="input" type="text" placeholder="如 广州家宽-1" required>
+          <label class="field-label" for="editProxyName" data-i18n="editProxy.name">备注名</label>
+          <input id="editProxyName" class="input" type="text" placeholder="如 广州家宽-1" data-i18n-placeholder="proxies.namePlaceholderShort" required>
         </div>
         <div class="field-row">
-          <label class="field-label" for="editProxyUrl">代理地址（支持 {uid} 粘性占位符）</label>
-          <input id="editProxyUrl" class="input mono" type="text" placeholder="http://user:pass@host:port 或 socks5h://host:port" style="font-size:13px" required>
+          <label class="field-label" for="editProxyUrl" data-i18n="editProxy.url">代理地址（支持 {uid} 粘性占位符）</label>
+          <input id="editProxyUrl" class="input mono" type="text" placeholder="http://user:pass@host:port 或 socks5h://host:port" data-i18n-placeholder="proxies.urlPlaceholder" style="font-size:13px" required>
         </div>
         <p id="editProxyError" class="login-error" hidden></p>
         <div class="modal-foot">
-          <button id="editProxyCancelBtn" class="btn" type="button">取消</button>
-          <button id="editProxySaveBtn" class="btn btn-primary" type="submit">保存修改</button>
+          <button id="editProxyCancelBtn" class="btn" type="button" data-i18n="common.cancel">取消</button>
+          <button id="editProxySaveBtn" class="btn btn-primary" type="submit" data-i18n="editProxy.save">保存修改</button>
         </div>
       </form>
     </div>
@@ -439,8 +819,8 @@
       <h3 id="confirmTitle" class="modal-title">确认操作</h3>
       <p id="confirmMessage" class="muted" style="margin:0;font-size:14px"></p>
       <div class="modal-foot">
-        <button id="confirmCancelBtn" class="btn" type="button">取消</button>
-        <button id="confirmOkBtn" class="btn btn-danger" type="button">确认</button>
+        <button id="confirmCancelBtn" class="btn" type="button" data-i18n="common.cancel">取消</button>
+        <button id="confirmOkBtn" class="btn btn-danger" type="button" data-i18n="common.confirm">确认</button>
       </div>
     </div>
   </div>

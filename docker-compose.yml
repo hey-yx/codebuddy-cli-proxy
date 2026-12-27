@@ -9,6 +9,7 @@ services:
       - "127.0.0.1:20600:8790"
     volumes:
       - ./data:/data
+      - ./turing-token:/turing-token:ro
     environment:
       - TZ=Asia/Shanghai
       - CCP_LISTEN_ADDR=0.0.0.0:8790
@@ -16,3 +17,22 @@ services:
     env_file:
       - path: .env
         required: false
+
+  # Optional sidecar: refreshes X-Device-Token every 180s using official Win turing-sdk under Wine.
+  # Start with: docker compose --profile turing up -d --build
+  # Requires ops/turing-feeder/vendor/node.exe and ops/turing-feeder/vendor/turing-sdk/.
+  turing-feeder:
+    build:
+      context: ./ops/turing-feeder
+    container_name: codebuddy-turing-feeder
+    profiles: ["turing"]
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+      - REFRESH_INTERVAL_SECONDS=180
+      - VENDOR_DIR=/opt/turing-vendor
+      - OUTPUT_DIR=/turing-token
+      - OUTPUT_FILE=/turing-token/device-token.txt
+    volumes:
+      - ./turing-token:/turing-token
+      - ./ops/turing-feeder/vendor:/opt/turing-vendor:ro
