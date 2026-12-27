@@ -1,0 +1,559 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"codebuddy-cli-proxy/internal/config"
+	"codebuddy-cli-proxy/internal/protocol"
+	"codebuddy-cli-proxy/internal/proxy"
+	"codebuddy-cli-proxy/internal/store"
+)
+
+func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
+	if !s.checkLoginAllowed(r) {
+		writeJSONError(w, http.StatusTooManyRequests, "rate_limited", "尝试次数过多，请 10 分钟后再试")
+		return
+	}
+	var body struct {
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+		return
+	}
+	if !s.cfg.CheckPanelPassword(body.Password) {
+		s.recordLoginFailure(r)
+		writeJSONError(w, http.StatusUnauthorized, "invalid_password", "管理密码错误")
+		return
+	}
+	s.clearLoginFailures(r)
+	tok := s.createSession()
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    tok,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(sessionTTL.Seconds()),
+	})
+	cfg := s.cfg.Snapshot()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                   true,
+		"panelPasswordDefault": cfg.PanelPasswordDefault,
+	})
+}
+
+func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
+	s.deleteSession(r)
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		MaxAge:   -1,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleAdminMe(w http.ResponseWriter, r *http.Request) {
+	if !s.validSession(r) {
+		writeJSON(w, http.StatusOK, map[string]any{"authenticated": false})
+		return
+	}
+	cfg := s.cfg.Snapshot()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"authenticated":        true,
+		"panelPasswordDefault": cfg.PanelPasswordDefault,
+		"version":              Version,
+		"cliVersion":           protocol.CLIVersion,
+	})
+}
+
+func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
+	views := s.pool.Views()
+	logs := s.snapshotRequests()
+	cfg := s.cfg.Snapshot()
+
+	var readyCount, bannedCount int
+	var totalCredits float64
+	for _, v := range views {
+		if v.Status == "ready" {
+			readyCount++
+		}
+		if v.Status == "banned" || v.Status == "revoked" {
+			bannedCount++
+		}
+		if v.Credits != nil {
+			totalCredits += v.Credits.Remain
+		}
+	}
+	dayStart := time.Now().Truncate(24 * time.Hour).Unix()
+	var reqToday, errToday int
+	for _, l := range logs {
+		if l.Time >= dayStart {
+			reqToday++
+			if l.Status >= 400 || l.Error != "" {
+				errToday++
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"version":                 Version,
+		"cliVersion":              protocol.CLIVersion,
+		"sdkVersion":              protocol.SDKVersion,
+		"nodeVersion":             protocol.NodeVersion,
+		"listenAddr":              cfg.ListenAddr,
+		"defaultRealm":            cfg.DefaultRealm,
+		"maxConcurrentPerAccount": cfg.MaxConcurrentPerAccount,
+		"restrictionHoldSeconds":  cfg.RestrictionHoldSeconds,
+		"cnChatUpstream":          cfg.CNChatUpstream,
+		"panelPasswordDefault":    cfg.PanelPasswordDefault,
+		"accountsTotal":           len(views),
+		"accountsReady":           readyCount,
+		"accountsRisk":            bannedCount,
+		"totalCredits":            totalCredits,
+		"requestsToday":           reqToday,
+		"errorsToday":             errToday,
+		"holdCN":                  s.pool.HoldRemaining("cn"),
+		"holdIntl":                s.pool.HoldRemaining("intl"),
+	})
+}
+
+func (s *Server) handleListAccounts(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"accounts": s.pool.Views(),
+	})
+}
+
+func (s *Server) handleImportAccounts(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "读取导入内容失败")
+		return
+	}
+	accounts, warnings, err := store.ParseImportPayload(raw)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_import", err.Error())
+		return
+	}
+	added, updated, err := s.pool.Import(accounts)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "import_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"added":    added,
+		"updated":  updated,
+		"warnings": warnings,
+		"accounts": s.pool.Views(),
+	})
+}
+
+func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
+	uid := r.PathValue("uid")
+	var patch store.AccountPatch
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16384)).Decode(&patch); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+		return
+	}
+	if patch.ProxyURL != nil && strings.TrimSpace(*patch.ProxyURL) != "" {
+		if _, err := proxy.ValidateProxyURL(*patch.ProxyURL); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid_proxy", err.Error())
+			return
+		}
+	}
+	if _, err := s.pool.Update(uid, patch); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "update_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"accounts": s.pool.Views(),
+	})
+}
+
+func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
+	uid := r.PathValue("uid")
+	if err := s.pool.Delete(uid); err != nil {
+		writeJSONError(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"accounts": s.pool.Views(),
+	})
+}
+
+func (s *Server) handleRefreshAccount(w http.ResponseWriter, r *http.Request) {
+	uid := r.PathValue("uid")
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	_, err := s.pool.Refresh(ctx, uid, true)
+	if err != nil {
+		writeJSONError(w, http.StatusBadGateway, "refresh_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"accounts": s.pool.Views(),
+	})
+}
+
+func (s *Server) handleCreditsAccount(w http.ResponseWriter, r *http.Request) {
+	uid := r.PathValue("uid")
+	var body struct {
+		ConfirmNonCLI bool `json:"confirmNonCLI"`
+	}
+	if r.Body != nil {
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			writeJSONError(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+			return
+		}
+	}
+	if !body.ConfirmNonCLI {
+		writeJSONError(w, http.StatusBadRequest, "non_cli_confirmation_required", "官方 CLI 2.192.0 不含余额接口，需显式传 confirmNonCLI=true 才允许单号低频查询")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	summary, err := s.pool.FetchCredits(ctx, uid)
+	if err != nil {
+		if errors.Is(err, store.ErrCreditsCooldown) {
+			writeJSONError(w, http.StatusTooManyRequests, "credits_cooldown", err.Error())
+			return
+		}
+		writeJSONError(w, http.StatusBadGateway, "credits_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":       true,
+		"credits":  summary,
+		"accounts": s.pool.Views(),
+	})
+}
+
+func (s *Server) handleTestAccount(w http.ResponseWriter, r *http.Request) {
+	uid := r.PathValue("uid")
+	acc, ok := s.pool.Get(uid)
+	if !ok {
+		writeJSONError(w, http.StatusNotFound, "not_found", "账号不存在")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	refreshed := false
+	if acc.ExpiresAt > 0 && acc.ExpiresAt <= time.Now().Unix()+120 && acc.RefreshToken != "" {
+		refreshed = true
+		if updated, rErr := s.pool.Refresh(ctx, acc.UID, true); rErr == nil {
+			acc = updated
+		}
+	}
+	model := "deepseek-v4.1-flash"
+	if acc.Realm == "intl" {
+		model = "deepseek-v4.1-flash-sg"
+	}
+	payload := map[string]any{
+		"model":      model,
+		"messages":   []any{map[string]any{"role": "user", "content": "Hi"}},
+		"max_tokens": 16,
+		"stream":     true,
+	}
+	start := time.Now()
+	resp, err := s.doUpstreamChat(ctx, acc, s.cfg.Snapshot().CNChatUpstream, payload, "probe-"+acc.UID, protocol.NewHexID(16))
+	if err != nil {
+		s.pool.NoteError(acc.UID, err.Error())
+		writeJSONError(w, http.StatusBadGateway, "test_failed", err.Error())
+		return
+	}
+	if resp.StatusCode == http.StatusUnauthorized && acc.RefreshToken != "" && !refreshed {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+		updated, rErr := s.pool.Refresh(ctx, acc.UID, true)
+		if rErr != nil {
+			s.pool.NoteError(acc.UID, rErr.Error())
+			writeJSONError(w, http.StatusUnauthorized, "test_failed", "上游返回 401 且自动刷新失败: "+rErr.Error())
+			return
+		}
+		acc = updated
+		resp, err = s.doUpstreamChat(ctx, acc, s.cfg.Snapshot().CNChatUpstream, payload, "probe-"+acc.UID, protocol.NewHexID(16))
+		if err != nil {
+			s.pool.NoteError(acc.UID, err.Error())
+			writeJSONError(w, http.StatusBadGateway, "test_failed", err.Error())
+			return
+		}
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<10))
+		if store.IsBannedBody(resp.StatusCode, string(raw)) {
+			s.pool.NoteBanned(acc.UID, string(raw))
+		} else {
+			s.pool.NoteError(acc.UID, shortErr(string(raw)))
+		}
+		writeJSONError(w, resp.StatusCode, "test_failed", shortErr(string(raw)))
+		return
+	}
+	out, pt, ct, aErr := aggregateSSE(resp.Body, model)
+	latency := time.Since(start).Milliseconds()
+	s.pool.NoteSuccess(acc.UID, model)
+	s.recordRequest(RequestLog{
+		Model:            model,
+		Realm:            acc.Realm,
+		UID:              acc.UID,
+		AccountName:      acc.Nickname,
+		Status:           http.StatusOK,
+		LatencyMs:        latency,
+		PromptTokens:     pt,
+		CompletionTokens: ct,
+		Stream:           false,
+	})
+	if aErr != nil {
+		writeJSONError(w, http.StatusBadGateway, "test_failed", aErr.Error())
+		return
+	}
+	reply := ""
+	if choices, ok := out["choices"].([]map[string]any); ok && len(choices) > 0 {
+		if msg, ok := choices[0]["message"].(map[string]any); ok {
+			reply, _ = msg["content"].(string)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"model":     model,
+		"latencyMs": latency,
+		"reply":     shortErr(reply),
+	})
+}
+
+func (s *Server) handleClearHold(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Realm string `json:"realm"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&body)
+	s.pool.ClearHold(body.Realm)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"requests": s.snapshotRequests(),
+	})
+}
+
+func (s *Server) handleClearRequests(w http.ResponseWriter, r *http.Request) {
+	s.logMu.Lock()
+	s.logs = make([]RequestLog, 0, maxRequestLogs)
+	s.persistRequestsLocked()
+	s.logMu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleListProxies(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"proxies": s.cfg.Snapshot().ProxySlots,
+	})
+}
+
+func (s *Server) handleUpsertProxy(w http.ResponseWriter, r *http.Request) {
+	var slot config.ProxySlot
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&slot); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+		return
+	}
+	if _, err := proxy.ValidateProxyURL(slot.URL); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_proxy", err.Error())
+		return
+	}
+	slot.URL = proxy.NormalizeProxyURL(slot.URL)
+	if slot.ID == "" && !slot.Enabled {
+		slot.Enabled = true
+	}
+	saved, err := s.cfg.UpsertProxySlot(slot)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "save_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"proxy":   saved,
+		"proxies": s.cfg.Snapshot().ProxySlots,
+	})
+}
+
+func (s *Server) handleTestProxy(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var target config.ProxySlot
+	found := false
+	for _, p := range s.cfg.Snapshot().ProxySlots {
+		if p.ID == id {
+			target = p
+			found = true
+			break
+		}
+	}
+	if !found {
+		writeJSONError(w, http.StatusNotFound, "not_found", "未找到指定代理槽")
+		return
+	}
+	expanded := proxy.ExpandProxyTemplate(target.URL, "probe")
+	client, err := proxy.NewAccountClient(expanded, 15*time.Second)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_proxy", err.Error())
+		return
+	}
+	endpoints := []struct {
+		url    string
+		isJSON bool
+	}{
+		{"https://api.ipify.org?format=json", true},
+		{"https://ifconfig.me/ip", false},
+	}
+	start := time.Now()
+	var lastErr string
+	for _, ep := range endpoints {
+		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, ep.url, nil)
+		if err != nil {
+			cancel()
+			lastErr = err.Error()
+			continue
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			cancel()
+			lastErr = err.Error()
+			continue
+		}
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+		cancel()
+		if resp.StatusCode != http.StatusOK {
+			lastErr = "HTTP " + http.StatusText(resp.StatusCode)
+			continue
+		}
+		ip := strings.TrimSpace(string(raw))
+		if ep.isJSON {
+			var parsed struct {
+				IP string `json:"ip"`
+			}
+			if err := json.Unmarshal(raw, &parsed); err == nil && strings.TrimSpace(parsed.IP) != "" {
+				ip = strings.TrimSpace(parsed.IP)
+			}
+		}
+		if ip != "" && len(ip) <= 64 {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"ok":        true,
+				"ip":        ip,
+				"latencyMs": time.Since(start).Milliseconds(),
+				"source":    ep.url,
+			})
+			return
+		}
+		lastErr = "未能解析出口 IP"
+	}
+	if lastErr == "" {
+		lastErr = "代理连通测试失败"
+	}
+	writeJSONError(w, http.StatusBadGateway, "proxy_test_failed", lastErr)
+}
+
+func (s *Server) handleDeleteProxy(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.cfg.DeleteProxySlot(id); err != nil {
+		writeJSONError(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"proxies": s.cfg.Snapshot().ProxySlots,
+	})
+}
+
+func (s *Server) handleListKeys(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"keys": s.cfg.Snapshot().APIKeys,
+	})
+}
+
+func (s *Server) handleCreateKey(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name  string `json:"name"`
+		Realm string `json:"realm"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+		return
+	}
+	k, err := s.cfg.AddAPIKey(body.Name, body.Realm)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "create_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":   true,
+		"key":  k,
+		"keys": s.cfg.Snapshot().APIKeys,
+	})
+}
+
+func (s *Server) handleToggleKey(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+		return
+	}
+	if _, err := s.cfg.SetAPIKeyEnabled(id, body.Enabled); err != nil {
+		writeJSONError(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":   true,
+		"keys": s.cfg.Snapshot().APIKeys,
+	})
+}
+
+func (s *Server) handleDeleteKey(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.cfg.DeleteAPIKey(id); err != nil {
+		writeJSONError(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":   true,
+		"keys": s.cfg.Snapshot().APIKeys,
+	})
+}
+
+func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	var patch config.SettingsPatch
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&patch); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+		return
+	}
+	cfg, err := s.cfg.UpdateSettings(patch)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "update_failed", err.Error())
+		return
+	}
+	if patch.NewPanelPassword != nil {
+		s.revokeOtherSessions(r)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                      true,
+		"defaultRealm":            cfg.DefaultRealm,
+		"maxConcurrentPerAccount": cfg.MaxConcurrentPerAccount,
+		"restrictionHoldSeconds":  cfg.RestrictionHoldSeconds,
+		"cnChatUpstream":          cfg.CNChatUpstream,
+		"panelPasswordDefault":    cfg.PanelPasswordDefault,
+	})
+}

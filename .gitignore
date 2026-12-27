@@ -1,0 +1,7 @@
+data/
+bin/
+codebuddy-cli-proxy
+*.log
+.env
+*.db
+.DS_Store

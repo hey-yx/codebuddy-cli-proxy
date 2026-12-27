@@ -1,0 +1,94 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"codebuddy-cli-proxy/internal/config"
+	"codebuddy-cli-proxy/internal/protocol"
+	"codebuddy-cli-proxy/internal/server"
+	"codebuddy-cli-proxy/internal/store"
+	"codebuddy-cli-proxy/web"
+)
+
+func main() {
+	addrFlag := flag.String("addr", "", "listen address (default 127.0.0.1:8790)")
+	dataDirFlag := flag.String("data-dir", "", "data directory (default ./data)")
+	flag.Parse()
+
+	dataDir := strings.TrimSpace(*dataDirFlag)
+	if dataDir == "" {
+		dataDir = strings.TrimSpace(os.Getenv("CCP_DATA_DIR"))
+	}
+	if dataDir == "" {
+		dataDir = "./data"
+	}
+
+	cfg, created, err := config.Load(dataDir)
+	if err != nil {
+		log.Fatalf("load config failed: %v", err)
+	}
+	pool, err := store.NewPool(dataDir, cfg)
+	if err != nil {
+		log.Fatalf("load account pool failed: %v", err)
+	}
+
+	snap := cfg.Snapshot()
+	listenAddr := strings.TrimSpace(*addrFlag)
+	if listenAddr == "" {
+		if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
+			listenAddr = ":" + port
+		} else {
+			listenAddr = snap.ListenAddr
+		}
+	}
+
+	srv := server.New(cfg, pool, web.Files)
+	srv.EnableSessionPersistence(filepath.Join(dataDir, "sessions.json"))
+	srv.EnableRequestLogPersistence(filepath.Join(dataDir, "requests.json"))
+	httpSrv := &http.Server{
+		Addr:              listenAddr,
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 15 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	go func() {
+		log.Printf("codebuddy-cli-proxy v%s (pure CodeBuddy CLI %s)", server.Version, protocol.CLIVersion)
+		log.Printf("dashboard : http://%s/", displayHost(listenAddr))
+		log.Printf("openai api: http://%s/v1", displayHost(listenAddr))
+		log.Printf("data dir  : %s (%d accounts)", dataDir, len(pool.Views()))
+		if created && snap.PanelPasswordDefault {
+			log.Printf("initial panel password: admin (change it in console)")
+		}
+		if created && len(snap.APIKeys) > 0 {
+			log.Printf("initial api key: %s", snap.APIKeys[0].Key)
+		}
+		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("http server error: %v", err)
+		}
+	}()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	<-sigCh
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = httpSrv.Shutdown(ctx)
+}
+
+func displayHost(addr string) string {
+	if strings.HasPrefix(addr, ":") {
+		return "127.0.0.1" + addr
+	}
+	return addr
+}
