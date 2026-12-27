@@ -491,6 +491,8 @@
 
   function renderSettings() {
     const ov = state.overview || {};
+    $("#setScheduleMode").value = ov.scheduleMode || "round_robin";
+    $("#setSwitchCool").value = ov.switchCooldownSeconds ?? 60;
     $("#setConc").value = ov.maxConcurrentPerAccount || 1;
     $("#setHold").value = ov.restrictionHoldSeconds ?? 300;
   }
@@ -1014,6 +1016,8 @@
       e.preventDefault();
       const body = {
         defaultRealm: "cn",
+        scheduleMode: $("#setScheduleMode").value || "round_robin",
+        switchCooldownSeconds: Number($("#setSwitchCool").value || 0),
         maxConcurrentPerAccount: Number($("#setConc").value || 1),
         restrictionHoldSeconds: Number($("#setHold").value || 0),
       };

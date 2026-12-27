@@ -111,3 +111,50 @@ func TestFetchCreditsCooldown(t *testing.T) {
 		t.Fatalf("expected ErrCreditsCooldown, got %v", err)
 	}
 }
+
+func TestSingleActiveModeAndSwitchCooldown(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mode := "single_active"
+	cool := 60
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{
+		ScheduleMode:          &mode,
+		SwitchCooldownSeconds: &cool,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := pool.Import([]*Account{
+		{UID: "s1", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+		{UID: "s2", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Two different sessions must still stick to the same single active account.
+	a1, rel1, err := pool.Pick("cn", "deepseek-v4.1-flash", "sess-a", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel1()
+	a2, rel2, err := pool.Pick("cn", "deepseek-v4.1-flash", "sess-b", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel2()
+	if a1.UID != a2.UID {
+		t.Fatalf("single_active must reuse %s for different sessions, got %s", a1.UID, a2.UID)
+	}
+
+	// When the active account is exhausted, switching inside cooldown must return ErrSwitchCooldown.
+	pool.NoteBalanceExhausted(a1.UID, "402")
+	if _, _, err := pool.Pick("cn", "deepseek-v4.1-flash", "sess-c", nil); !errors.Is(err, ErrSwitchCooldown) {
+		t.Fatalf("expected ErrSwitchCooldown, got %v", err)
+	}
+}

@@ -110,6 +110,8 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"nodeVersion":             protocol.NodeVersion,
 		"listenAddr":              cfg.ListenAddr,
 		"defaultRealm":            cfg.DefaultRealm,
+		"scheduleMode":            cfg.ScheduleMode,
+		"switchCooldownSeconds":   cfg.SwitchCooldownSeconds,
 		"maxConcurrentPerAccount": cfg.MaxConcurrentPerAccount,
 		"restrictionHoldSeconds":  cfg.RestrictionHoldSeconds,
 		"cnChatUpstream":          cfg.CNChatUpstream,
@@ -551,6 +553,8 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":                      true,
 		"defaultRealm":            cfg.DefaultRealm,
+		"scheduleMode":            cfg.ScheduleMode,
+		"switchCooldownSeconds":   cfg.SwitchCooldownSeconds,
 		"maxConcurrentPerAccount": cfg.MaxConcurrentPerAccount,
 		"restrictionHoldSeconds":  cfg.RestrictionHoldSeconds,
 		"cnChatUpstream":          cfg.CNChatUpstream,

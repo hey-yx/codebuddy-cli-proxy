@@ -28,6 +28,7 @@ var (
 	ErrAccountBanned   = errors.New("账号已被上游封禁 (11140)")
 	ErrRevoked         = errors.New("refresh token 已被上游吊销")
 	ErrCreditsCooldown = errors.New("单号余额查询冷却中，避免高频调用非 CLI 计费接口")
+	ErrSwitchCooldown  = errors.New("单号独占模式下正在切号冷却，避免同 IP 秒级切换账号")
 
 	creditsProbeCooldown = 10 * time.Minute
 
@@ -55,9 +56,11 @@ type Pool struct {
 	cfg       *config.Manager
 	accounts  map[string]*Account
 	runtime   map[string]*runtimeState
-	affinity  map[string]string
-	holdUntil map[string]int64
-	cursor    int
+	affinity     map[string]string
+	activeUID    map[string]string
+	lastSwitchAt map[string]int64
+	holdUntil    map[string]int64
+	cursor       int
 }
 
 func NewPool(dataDir string, cfg *config.Manager) (*Pool, error) {
@@ -70,8 +73,10 @@ func NewPool(dataDir string, cfg *config.Manager) (*Pool, error) {
 		cfg:       cfg,
 		accounts:  make(map[string]*Account),
 		runtime:   make(map[string]*runtimeState),
-		affinity:  make(map[string]string),
-		holdUntil: make(map[string]int64),
+		affinity:     make(map[string]string),
+		activeUID:    make(map[string]string),
+		lastSwitchAt: make(map[string]int64),
+		holdUntil:    make(map[string]int64),
 	}
 	if err := p.loadAll(); err != nil {
 		return nil, err
@@ -350,10 +355,13 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 	if rem := p.HoldRemaining(r); rem > 0 {
 		return nil, nil, fmt.Errorf("%w（剩余 %ds）", ErrPoolHold, rem)
 	}
-	maxConc := p.cfg.Snapshot().MaxConcurrentPerAccount
+	cfg := p.cfg.Snapshot()
+	maxConc := cfg.MaxConcurrentPerAccount
 	if maxConc <= 0 {
 		maxConc = 1
 	}
+	singleActive := cfg.ScheduleMode == "single_active"
+	switchCool := int64(cfg.SwitchCooldownSeconds)
 	now := time.Now().Unix()
 
 	p.mu.Lock()
@@ -414,6 +422,54 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 			})
 		}
 		return &cp, release
+	}
+
+	// Single-active mode (recommended without proxy IPs): keep all traffic on one active
+	// account per realm and enforce a cooldown before rotating to a different account.
+	if singleActive {
+		prevActive := p.activeUID[r]
+		if prevActive != "" {
+			if acc, rel := tryAcquire(prevActive); acc != nil {
+				p.mu.Unlock()
+				return acc, rel, nil
+			}
+			// If the active account is simply busy (not excluded/banned/disabled/empty),
+			// do not fan out to a second account on the same exit IP.
+			if a := p.accounts[prevActive]; a != nil && !exclude[prevActive] && a.Enabled && !a.Banned && !a.RefreshRevoked && a.AccessToken != "" {
+				if rt := p.runtime[prevActive]; rt != nil {
+					rt.mu.Lock()
+					busyOnly := rt.balanceUntil <= now && (model == "" || rt.modelCooldowns[model] <= now) && rt.inflight >= maxConc
+					rt.mu.Unlock()
+					if busyOnly {
+						p.mu.Unlock()
+						return nil, nil, ErrNoAccount
+					}
+				}
+			}
+			if switchCool > 0 {
+				if last := p.lastSwitchAt[r]; last > 0 && now-last < switchCool {
+					rem := switchCool - (now - last)
+					p.mu.Unlock()
+					return nil, nil, fmt.Errorf("%w（剩余 %ds）", ErrSwitchCooldown, rem)
+				}
+			}
+		}
+		start := p.cursor % len(uids)
+		for off := 0; off < len(uids); off++ {
+			idx := (start + off) % len(uids)
+			uid := uids[idx]
+			if acc, rel := tryAcquire(uid); acc != nil {
+				p.cursor = (idx + 1) % len(uids)
+				if prevActive != uid {
+					p.activeUID[r] = uid
+					p.lastSwitchAt[r] = now
+				}
+				p.mu.Unlock()
+				return acc, rel, nil
+			}
+		}
+		p.mu.Unlock()
+		return nil, nil, ErrNoAccount
 	}
 
 	// Prefer sticky session account to maximize upstream prefix cache hits.
@@ -614,6 +670,10 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 				live.Enabled = false
 				live.LastAuthError = reason
 				_ = p.saveAccount(live)
+				holdSec := p.cfg.Snapshot().RestrictionHoldSeconds
+				if holdSec > 0 {
+					p.holdUntil[strings.ToLower(live.Realm)] = time.Now().Unix() + int64(holdSec)
+				}
 			}
 			p.mu.Unlock()
 			p.NoteError(uid, reason)

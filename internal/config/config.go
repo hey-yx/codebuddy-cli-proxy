@@ -19,6 +19,8 @@ import (
 const (
 	DefaultListenAddr             = "127.0.0.1:8790"
 	DefaultRealm                  = "cn"
+	DefaultScheduleMode           = "round_robin"
+	DefaultSwitchCooldownSeconds  = 60
 	DefaultMaxConcurrentPerAcct   = 1
 	DefaultRestrictionHoldSeconds = 300
 	passwordHashRounds            = 12000
@@ -45,6 +47,8 @@ type ProxySlot struct {
 type Config struct {
 	ListenAddr              string      `json:"listenAddr"`
 	DefaultRealm            string      `json:"defaultRealm"`
+	ScheduleMode            string      `json:"scheduleMode"`
+	SwitchCooldownSeconds   int         `json:"switchCooldownSeconds"`
 	PanelPasswordHash       string      `json:"panelPasswordHash"`
 	PanelPasswordDefault    bool        `json:"panelPasswordDefault"`
 	APIKeys                 []APIKey    `json:"apiKeys"`
@@ -129,6 +133,8 @@ func defaultConfig() (Config, error) {
 	return Config{
 		ListenAddr:              DefaultListenAddr,
 		DefaultRealm:            DefaultRealm,
+		ScheduleMode:            DefaultScheduleMode,
+		SwitchCooldownSeconds:   DefaultSwitchCooldownSeconds,
 		PanelPasswordHash:       hash,
 		PanelPasswordDefault:    true,
 		APIKeys:                 []APIKey{newAPIKey("默认密钥", "")},
@@ -147,6 +153,14 @@ func normalizeConfig(cfg Config) Config {
 		r = DefaultRealm
 	}
 	cfg.DefaultRealm = r
+	sm := strings.ToLower(strings.TrimSpace(cfg.ScheduleMode))
+	if sm != "single_active" && sm != "round_robin" {
+		sm = DefaultScheduleMode
+	}
+	cfg.ScheduleMode = sm
+	if cfg.SwitchCooldownSeconds < 0 || cfg.SwitchCooldownSeconds > 3600 {
+		cfg.SwitchCooldownSeconds = DefaultSwitchCooldownSeconds
+	}
 	if cfg.MaxConcurrentPerAccount <= 0 || cfg.MaxConcurrentPerAccount > 10 {
 		cfg.MaxConcurrentPerAccount = DefaultMaxConcurrentPerAcct
 	}
@@ -503,6 +517,8 @@ func (m *Manager) DeleteProxySlot(id string) error {
 
 type SettingsPatch struct {
 	DefaultRealm            *string `json:"defaultRealm,omitempty"`
+	ScheduleMode            *string `json:"scheduleMode,omitempty"`
+	SwitchCooldownSeconds   *int    `json:"switchCooldownSeconds,omitempty"`
 	MaxConcurrentPerAccount *int    `json:"maxConcurrentPerAccount,omitempty"`
 	RestrictionHoldSeconds  *int    `json:"restrictionHoldSeconds,omitempty"`
 	CNChatUpstream          *string `json:"cnChatUpstream,omitempty"`
@@ -519,6 +535,20 @@ func (m *Manager) UpdateSettings(p SettingsPatch) (Config, error) {
 			return Config{}, errors.New("defaultRealm 必须是 cn 或 intl")
 		}
 		m.cfg.DefaultRealm = r
+	}
+	if p.ScheduleMode != nil {
+		sm := strings.ToLower(strings.TrimSpace(*p.ScheduleMode))
+		if sm != "round_robin" && sm != "single_active" {
+			return Config{}, errors.New("scheduleMode 必须是 round_robin 或 single_active")
+		}
+		m.cfg.ScheduleMode = sm
+	}
+	if p.SwitchCooldownSeconds != nil {
+		n := *p.SwitchCooldownSeconds
+		if n < 0 || n > 3600 {
+			return Config{}, errors.New("切号冷却时长范围 0..3600 秒")
+		}
+		m.cfg.SwitchCooldownSeconds = n
 	}
 	if p.MaxConcurrentPerAccount != nil {
 		n := *p.MaxConcurrentPerAccount

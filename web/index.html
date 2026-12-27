@@ -218,6 +218,19 @@
               <form id="settingsForm" style="display:flex;flex-direction:column;gap:10px">
                 <div class="inline-form">
                   <div class="field-row" style="flex:1">
+                    <label class="field-label" for="setScheduleMode">调度模式</label>
+                    <select id="setScheduleMode" class="select">
+                      <option value="round_robin">会话粘性轮询（有代理推荐）</option>
+                      <option value="single_active">单号独占（无代理直连推荐）</option>
+                    </select>
+                  </div>
+                  <div class="field-row" style="flex:1">
+                    <label class="field-label" for="setSwitchCool">切号冷却 (秒)</label>
+                    <input id="setSwitchCool" class="input" type="number" min="0" max="3600" value="60">
+                  </div>
+                </div>
+                <div class="inline-form">
+                  <div class="field-row" style="flex:1">
                     <label class="field-label" for="setConc">单号并发</label>
                     <input id="setConc" class="input" type="number" min="1" max="10" value="1">
                   </div>
