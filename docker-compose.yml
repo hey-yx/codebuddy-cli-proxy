@@ -1,6 +1,8 @@
 services:
   codebuddy-cli-proxy:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile.prebuilt
     container_name: codebuddy-cli-proxy
     restart: unless-stopped
     ports:
