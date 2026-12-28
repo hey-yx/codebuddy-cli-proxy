@@ -197,6 +197,9 @@ func newChatTestServer(t *testing.T, upstreamURL string, accs []*store.Account) 
 	if _, _, err := pool.Import(accs); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.PushDeviceToken("", "v3:test-device-token-fixture", 240, "windows"); err != nil {
+		t.Fatal(err)
+	}
 	return New(cfg, pool, nil), key.Key
 }
 

@@ -453,3 +453,100 @@ func TestPresenceBeatReportAndHeartbeat(t *testing.T) {
 		t.Fatalf("expected only heartbeat on 2nd beat, got %v", paths)
 	}
 }
+
+func TestPoolPriorityScheduling(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exp := time.Now().Unix() + 3600
+	_, _, err = p.Import([]*Account{
+		{UID: "a-low", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: exp, ClientPlatform: "linux", Priority: 0},
+		{UID: "b-high1", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: exp, ClientPlatform: "linux", Priority: 10},
+		{UID: "c-high2", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: exp, ClientPlatform: "linux", Priority: 10},
+		{UID: "d-neg", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: exp, ClientPlatform: "linux", Priority: -5},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Views sorted by Priority DESC, UID ASC.
+	views := p.Views()
+	wantOrder := []string{"b-high1", "c-high2", "a-low", "d-neg"}
+	for i, w := range wantOrder {
+		if views[i].UID != w {
+			t.Fatalf("views[%d] = %s, want %s", i, views[i].UID, w)
+		}
+	}
+
+	// Highest tier rotates fairly without touching lower tiers.
+	a1, r1, err := p.Pick("cn", "m", "s1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r1()
+	a2, r2, err := p.Pick("cn", "m", "s2", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2()
+	if (a1.UID != "b-high1" && a1.UID != "c-high2") || (a2.UID != "b-high1" && a2.UID != "c-high2") || a1.UID == a2.UID {
+		t.Fatalf("expected rotation inside high tier, got %s then %s", a1.UID, a2.UID)
+	}
+
+	// Fallback to lower tier when higher tier is excluded.
+	a3, r3, err := p.Pick("cn", "m", "s3", map[string]bool{"b-high1": true, "c-high2": true})
+	if err != nil || a3.UID != "a-low" {
+		t.Fatalf("expected fallback to a-low, got %v err=%v", a3, err)
+	}
+	r3()
+
+	// Sticky session on a-low moves up to higher priority when available.
+	a4, r4, err := p.Pick("cn", "m", "s3", nil)
+	if err != nil || (a4.UID != "b-high1" && a4.UID != "c-high2") {
+		t.Fatalf("expected sticky session to promote to high tier, got %v err=%v", a4, err)
+	}
+	r4()
+
+	// Update validates bounds and re-import preserves manually configured priority.
+	bad := 101
+	if _, err := p.Update("a-low", AccountPatch{Priority: &bad}); err == nil {
+		t.Fatalf("expected out-of-range priority error")
+	}
+	hi := 50
+	if _, err := p.Update("a-low", AccountPatch{Priority: &hi}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.Import([]*Account{
+		{UID: "a-low", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: exp, ClientPlatform: "linux"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := p.Get("a-low")
+	if !ok || got.Priority != 50 {
+		t.Fatalf("expected priority 50 preserved across re-import, got %+v", got)
+	}
+
+	// Single-active mode also prefers the higher-priority account.
+	sm := "single_active"
+	sc := 0
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{ScheduleMode: &sm, SwitchCooldownSeconds: &sc}); err != nil {
+		t.Fatal(err)
+	}
+	sa, sr, err := p.Pick("cn", "m", "s4", nil)
+	if err != nil || sa.UID != "a-low" {
+		t.Fatalf("expected single_active to pick highest priority a-low (50), got %v err=%v", sa, err)
+	}
+	sr()
+
+	// ParseImportPayload reads and clamps priority.
+	parsed, _, err := ParseImportPayload([]byte(`{"uid":"imp-p","realm":"cn","accessToken":"` + testJWT + `","priority":150}`))
+	if err != nil || len(parsed) != 1 || parsed[0].Priority != 100 {
+		t.Fatalf("expected clamped imported priority 100, got %+v err=%v", parsed, err)
+	}
+}

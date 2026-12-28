@@ -43,6 +43,7 @@ type Account struct {
 	ProtocolRev       string         `json:"protocolRev,omitempty"`
 	ProxySlot         string         `json:"proxySlot,omitempty"`
 	ProxyURL          string         `json:"proxyUrl,omitempty"`
+	Priority          int            `json:"priority,omitempty"`
 	Enabled           bool           `json:"enabled"`
 	Banned            bool           `json:"banned,omitempty"`
 	BannedAt          int64          `json:"bannedAt,omitempty"`
@@ -80,6 +81,7 @@ type AccountView struct {
 	ProxySlot         string            `json:"proxySlot,omitempty"`
 	ProxyURL          string            `json:"proxyUrl,omitempty"`
 	EffectiveProxy    string            `json:"effectiveProxy,omitempty"`
+	Priority          int               `json:"priority"`
 	Enabled           bool              `json:"enabled"`
 	Banned            bool              `json:"banned"`
 	BannedAt          int64             `json:"bannedAt,omitempty"`
@@ -377,6 +379,17 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 			AddedAt:           now,
 			LastImportedAt:    now,
 			UpdatedAt:         now,
+		}
+		if priRaw := pickAnyFromLayers(layers, "priority"); priRaw != nil {
+			if f, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(priRaw)), 64); err == nil {
+				n := int(f)
+				if n < MinAccountPriority {
+					n = MinAccountPriority
+				} else if n > MaxAccountPriority {
+					n = MaxAccountPriority
+				}
+				a.Priority = n
+			}
 		}
 		if len(a.Note) > 200 {
 			a.Note = a.Note[:200]

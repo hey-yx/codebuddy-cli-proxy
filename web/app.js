@@ -41,6 +41,7 @@
       "turing.linux_none": "Linux 无图灵头",
       "turing.own_token": "自有 Token",
       "turing.file_token": "共享文件 Token",
+      "turing.blocked_no_token": "无图灵票（已拒发）",
       "turing.error_100005": "Win/Mac -100005",
 
       "nav.aria": "主导航",
@@ -67,6 +68,7 @@
       "accounts.colActivity": "导入 / 活动",
       "accounts.colProfile": "画像",
       "accounts.colProxy": "出口代理",
+      "accounts.colPriority": "优先级",
       "accounts.colCredits": "剩余积分",
       "accounts.colEnabled": "启用",
       "accounts.importedPrefix": "导入",
@@ -101,6 +103,7 @@
       "stat.readyHint": "在线可派发账号",
       "stat.credits": "剩余总积分",
       "stat.creditsHint": "跨账号可用余量汇总",
+      "stat.creditsPoolHint": "总配额 {size} · 剩余 {pct}%",
       "stat.requests": "今日请求",
       "stat.requestsHint": "今日调用次数",
       "stat.requestsErr": "{n} 异常",
@@ -228,13 +231,13 @@
       "policy.holdTip": "某个账号命中 11140 风控封禁后，立即禁用该号并暂停同区域（cn 或 intl）派发的时长。避免立刻换号硬撞引发连坐封号，建议 300 秒；设 0 则只禁用当前号不暂停整区。",
       "policy.deviceTokenFile": "设备 Token 文件 (X-Device-Token)",
       "policy.deviceTokenPlaceholder": "/turing-token/device-token.txt（留空关闭）",
-      "policy.deviceTokenTip": "指向外部脚本每 3 分钟原子写入的单行纯文本文件（≤ 1KB，如 /turing-token/device-token.txt）。网关每 60 秒热读一次，仅对国内版 (CN) 生效，国际版默认关闭。多账号共享同一文件在上游视角等同同一设备，请配合「单号独占」使用；已触发 12153 的账号需重新登录。",
+      "policy.deviceTokenTip": "指向外部脚本每 3–4 分钟原子写入的单行纯文本文件或按号目录（≤ 128KB，如 /turing-token/device-token.txt），或通过 PUT /api/admin/device-token 远程推送。网关每 5 秒热读一次，仅对国内版 (CN CLI 109137) 生效，国际版默认关闭。已触发 12153 的账号需重新登录。",
       "policy.deviceTokenReload": "重新加载",
       "policy.deviceTokenIntl": "国际版也启用（默认关闭）",
       "policy.deviceTokenUnconfigured": "未配置",
-      "policy.deviceTokenLoaded": "已加载：{masked}（{len}B · TTL {ttl}s）",
+      "policy.deviceTokenLoaded": "已加载：{masked}（{len}B · {src} · TTL {ttl}s）",
       "policy.deviceTokenError": "未加载：{err}",
-      "policy.deviceTokenReloaded": "已重新加载设备 Token 文件",
+      "policy.deviceTokenReloaded": "已重新加载设备 Token 状态",
       "policy.password": "修改管理密码",
       "policy.passwordPlaceholder": "新管理密码（至少 8 位，留空不改）",
       "policy.saveHint": "保存后立即生效，修改密码会下线其它设备",
@@ -304,6 +307,8 @@
       "drawer.proxySlot": "绑定代理槽",
       "drawer.proxySlotDirect": "直连（不使用代理槽）",
       "drawer.proxyUrl": "自定义单号代理 URL（可选，优先于代理槽）",
+      "drawer.priority": "调用优先级（-100..100，默认 0）",
+      "drawer.priorityHint": "数字越大越先调用；同优先级内按轮询/粘性调度",
       "drawer.note": "备注",
       "drawer.notePlaceholder": "客户 / 批次备注",
       "drawer.headerPreview": "CLI 2.192.0 实际出站头预览",
@@ -322,6 +327,9 @@
       "drawer.kvLastSuccessAt": "最近成功调用",
       "drawer.kvLastErrorAt": "最近报错",
       "drawer.kvCredits": "积分明细",
+      "drawer.kvCreditsRemain": "剩余",
+      "drawer.kvCreditsUsed": "已用",
+      "drawer.kvCreditsSize": "总额",
       "drawer.kvCreditsAt": "积分查询时间",
       "drawer.kvBalanceUntil": "耗尽冷却至",
       "drawer.kvCooldowns": "模型冷却",
@@ -410,6 +418,7 @@
       "turing.linux_none": "Linux (no Turing header)",
       "turing.own_token": "Own Token",
       "turing.file_token": "Shared File Token",
+      "turing.blocked_no_token": "No Turing Token (Blocked)",
       "turing.error_100005": "Win/Mac -100005",
 
       "nav.aria": "Primary navigation",
@@ -442,6 +451,7 @@
       "accounts.colActivity": "Imported / Activity",
       "accounts.colProfile": "Profile",
       "accounts.colProxy": "Proxy Egress",
+      "accounts.colPriority": "Priority",
       "accounts.colCredits": "Credits",
       "accounts.colEnabled": "Active",
       "accounts.importedPrefix": "Added",
@@ -470,6 +480,7 @@
       "stat.readyHint": "Available for dispatch",
       "stat.credits": "Total Credits",
       "stat.creditsHint": "Remaining balance across pool",
+      "stat.creditsPoolHint": "Total {size} · {pct}% left",
       "stat.requests": "Requests Today",
       "stat.requestsHint": "Calls made today",
       "stat.requestsErr": "{n} errors",
@@ -597,13 +608,13 @@
       "policy.holdTip": "After an account hits 11140, disables that account and pauses dispatching for its realm (cn or intl) for this duration to prevent cascading bans. Set to 0 to only disable the offending account.",
       "policy.deviceTokenFile": "Device Token File (X-Device-Token)",
       "policy.deviceTokenPlaceholder": "/turing-token/device-token.txt (blank to disable)",
-      "policy.deviceTokenTip": "Absolute path to a single-line plain-text token file (<= 1KB) atomically written every ~3 min by an external feeder. Hot-reloaded every 60s, enabled for CN by default and disabled for Intl. Sharing one token across accounts links them to one device—prefer Single Active mode and re-login revoked accounts.",
+      "policy.deviceTokenTip": "Absolute path to a single-line plain-text token file or per-account directory (<= 128KB) atomically written every 3–4 min, or pushed via PUT /api/admin/device-token. Hot-reloaded every 5s, enabled for CN (CLI 109137) by default and disabled for Intl. Re-login revoked accounts after enabling.",
       "policy.deviceTokenReload": "Reload",
       "policy.deviceTokenIntl": "Enable for Intl too (off by default)",
       "policy.deviceTokenUnconfigured": "Not configured",
-      "policy.deviceTokenLoaded": "Loaded: {masked} ({len}B · TTL {ttl}s)",
+      "policy.deviceTokenLoaded": "Loaded: {masked} ({len}B · {src} · TTL {ttl}s)",
       "policy.deviceTokenError": "Not loaded: {err}",
-      "policy.deviceTokenReloaded": "Reloaded device token file",
+      "policy.deviceTokenReloaded": "Reloaded device token status",
       "policy.password": "Change Admin Password",
       "policy.passwordPlaceholder": "New password (min 8 chars, blank to keep)",
       "policy.saveHint": "Applies immediately; password change logs out other sessions",
@@ -673,6 +684,8 @@
       "drawer.proxySlot": "Assigned Proxy Slot",
       "drawer.proxySlotDirect": "Direct (no proxy slot)",
       "drawer.proxyUrl": "Custom Per-Account Proxy URL (overrides slot)",
+      "drawer.priority": "Call Priority (-100..100, default 0)",
+      "drawer.priorityHint": "Higher number is picked first; ties rotate by schedule mode",
       "drawer.note": "Note",
       "drawer.notePlaceholder": "Customer / batch note",
       "drawer.headerPreview": "CLI 2.192.0 Outbound Header Preview",
@@ -691,6 +704,9 @@
       "drawer.kvLastSuccessAt": "Last success",
       "drawer.kvLastErrorAt": "Last error",
       "drawer.kvCredits": "Credits detail",
+      "drawer.kvCreditsRemain": "Remain",
+      "drawer.kvCreditsUsed": "Used",
+      "drawer.kvCreditsSize": "Total",
       "drawer.kvCreditsAt": "Credits updated",
       "drawer.kvBalanceUntil": "Balance hold until",
       "drawer.kvCooldowns": "Model cooldowns",
@@ -765,8 +781,21 @@
     stats: null,
     accounts: [],
     requests: [],
+    requestsTotal: 0,
+    requestsRetained: 0,
+    requestsMaxLogs: 10000,
+    reqPage: 1,
+    reqLimit: Number(localStorage.getItem("ccp_req_limit") || 100) || 100,
+    reqStatus: "",
+    reqQuery: "",
+    reqSearchTimer: null,
     proxies: [],
     proxyProbes: {},
+    deviceTokenFeeders: [],
+    defaultFeeder: "",
+    feederTests: {},
+    editingFeederName: null,
+    feederMode: "http",
     editingProxyId: null,
     models: [],
     keys: [],
@@ -789,6 +818,7 @@
     check: '<svg class="icon-swap-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path class="check-draw" d="M5 12.5 10 17.5 19 7"/></svg>',
     sun: '<svg class="theme-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>',
     moon: '<svg class="theme-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>',
   };
 
   function t(key, vars = {}) {
@@ -993,6 +1023,7 @@
     renderModels();
     renderAboutLinks();
     renderLogRefreshUI();
+    syncAllCustomSelects();
     if (state.selectedUID && !$("#inspectorDrawer").hidden) {
       const acc = state.accounts.find((a) => a.uid === state.selectedUID);
       if (acc) {
@@ -1093,7 +1124,7 @@
   }
 
   function setAccessTab(tab) {
-    const valid = ["general", "access", "proxies", "models", "about"].includes(tab) ? tab : "general";
+    const valid = ["general", "feeders", "access", "proxies", "models", "about"].includes(tab) ? tab : "general";
     state.accessTab = valid;
     localStorage.setItem("ccp_access_tab", valid);
     $$(".config-tab").forEach((b) => {
@@ -1166,7 +1197,10 @@
     }
     if (label) label.textContent = isOn ? t("requests.autoOn") : t("requests.autoOff");
     if (sel) sel.value = String(sec);
-    if (prefSel) prefSel.value = String(sec);
+    if (prefSel) {
+      prefSel.value = String(sec);
+      syncCustomSelect(prefSel);
+    }
     if (updatedEl) {
       updatedEl.textContent = state.logLastUpdatedAt
         ? t("requests.lastUpdated", { time: fmtClock(state.logLastUpdatedAt) })
@@ -1272,7 +1306,29 @@
     $("#accessBaseUrl").textContent = base;
     const curl = $("#accessCurlSnippet");
     if (curl) curl.textContent = `curl ${base}/models -H "Authorization: Bearer sk-ccp-..."`;
+    const pushCurl = $("#feederPushCurl");
+    if (pushCurl) {
+      pushCurl.textContent = `curl -X PUT ${location.origin}/api/admin/device-token/accounts/账号UID -H "Authorization: Bearer 你的API_Key" -H "Content-Type: application/json" -d '{"token":"v3:...","ttl_seconds":600}'`;
+    }
     syncOverviewAutoRefresh();
+  }
+
+  function buildRequestsURL() {
+    const params = new URLSearchParams();
+    params.set("limit", String(state.reqLimit || 100));
+    params.set("page", String(state.reqPage || 1));
+    if (state.reqStatus) params.set("status", state.reqStatus);
+    if (state.reqQuery) params.set("q", state.reqQuery);
+    return `/api/admin/requests?${params.toString()}`;
+  }
+
+  function applyRequestsResponse(rq) {
+    state.requests = rq.requests || [];
+    state.requestsTotal = Number(rq.total ?? state.requests.length);
+    state.requestsRetained = Number(rq.retained ?? state.requestsTotal);
+    if (rq.maxLogs) state.requestsMaxLogs = Number(rq.maxLogs);
+    const totalPages = Math.max(1, Math.ceil(state.requestsTotal / (state.reqLimit || 100)));
+    if (state.reqPage > totalPages) state.reqPage = totalPages;
   }
 
   async function refreshAll() {
@@ -1281,13 +1337,13 @@
         api("/api/admin/overview"),
         api("/api/admin/accounts"),
         api("/api/admin/proxies"),
-        api("/api/admin/requests"),
+        api(buildRequestsURL()),
         api(`/api/admin/stats?range=${encodeURIComponent(state.statsRange)}`),
       ]);
       state.overview = ov;
       state.accounts = ac.accounts || [];
       state.proxies = pr.proxies || [];
-      state.requests = rq.requests || [];
+      applyRequestsResponse(rq);
       state.stats = st;
       state.logLastUpdatedAt = Date.now();
       state.logLastError = "";
@@ -1308,11 +1364,11 @@
     try {
       const [ov, rq, st] = await Promise.all([
         api("/api/admin/overview"),
-        api("/api/admin/requests"),
+        api(buildRequestsURL()),
         api(`/api/admin/stats?range=${encodeURIComponent(state.statsRange)}`),
       ]);
       state.overview = ov;
-      state.requests = rq.requests || [];
+      applyRequestsResponse(rq);
       state.stats = st;
       state.logLastUpdatedAt = Date.now();
       state.logLastError = "";
@@ -1356,17 +1412,46 @@
     $("#sidebarVer").textContent = `CLI ${ov.cliVersion || "2.192.0"}`;
     $("#metricReady").textContent = `${ov.accountsReady ?? 0} / ${ov.accountsTotal ?? 0}`;
     $("#metricCredits").textContent = fmtNum(ov.totalCredits || 0);
+    const poolBarWrap = $("#metricCreditsBarWrap");
+    const poolBarFill = $("#metricCreditsBarFill");
+    const poolHint = $("#metricCreditsHint");
+    let poolRemain = 0;
+    let poolSize = 0;
+    state.accounts.forEach((a) => {
+      const m = computeCreditsMetrics(a.credits);
+      if (m && m.hasTotal) {
+        poolRemain += m.remain;
+        poolSize += m.size;
+      }
+    });
+    if (poolBarWrap && poolBarFill && poolSize > 0) {
+      const poolPct = Math.max(0, Math.min(100, (poolRemain / poolSize) * 100));
+      const poolTone = poolPct <= 10 ? "is-danger" : (poolPct <= 30 ? "is-warning" : "");
+      poolBarWrap.hidden = false;
+      poolBarFill.style.width = `${poolPct.toFixed(1)}%`;
+      poolBarFill.className = "credit-bar-fill" + (poolTone ? ` ${poolTone}` : "");
+      if (poolHint) {
+        poolHint.textContent = t("stat.creditsPoolHint", {
+          size: fmtNum(poolSize),
+          pct: Math.round(poolPct),
+        });
+      }
+    } else {
+      if (poolBarWrap) poolBarWrap.hidden = true;
+      if (poolHint) poolHint.textContent = t("stat.creditsHint");
+    }
     $("#metricRequests").textContent = fmtNum(ov.requestsToday || 0);
     const errEl = $("#metricReqErr");
     errEl.textContent = ov.errorsToday ? t("stat.requestsErr", { n: ov.errorsToday }) : t("stat.requestsHint");
     errEl.className = "stat-hint" + (ov.errorsToday ? " is-danger" : "");
     $("#metricRisk").textContent = fmtNum(ov.accountsRisk || 0);
+    const reqBadge = String(state.requestsRetained || state.requests.length);
     $("#navCountAccounts").textContent = String(ov.accountsTotal ?? 0);
-    $("#navCountRequests").textContent = String(state.requests.length);
+    $("#navCountRequests").textContent = reqBadge;
     const ma = $("#mobileCountAccounts");
     const mr = $("#mobileCountRequests");
     if (ma) ma.textContent = String(ov.accountsTotal ?? 0);
-    if (mr) mr.textContent = String(state.requests.length);
+    if (mr) mr.textContent = reqBadge;
 
     const holdCN = Number(ov.holdCN || 0);
     const holdIntl = Number(ov.holdIntl || 0);
@@ -1423,7 +1508,6 @@
     wrap.hidden = false;
     empty.hidden = true;
     tbody.innerHTML = rows.map((a) => {
-      const remain = a.credits ? fmtNum(a.credits.remain) : "—";
       const sLabel = statusText(a.status);
       const proxyLabel = a.effectiveProxy || t("accounts.direct");
       const shortUID = a.uid.length > 14 ? `${a.uid.slice(0, 6)}…${a.uid.slice(-4)}` : a.uid;
@@ -1462,16 +1546,43 @@
       }
 
       let creditsTip = "";
-      let creditsSub = "";
-      if (a.credits && a.credits.updatedAt) {
-        creditsTip = t("accounts.creditsDetailTip", {
-          used: fmtNum(a.credits.used || 0),
-          size: fmtNum(a.credits.size || 0),
-          time: fmtTime(a.credits.updatedAt),
-        });
-        creditsSub = `<div class="cell-sub" style="max-width:none">${esc(fmtTime(a.credits.updatedAt))}</div>`;
+      let creditsHTML = "—";
+      const cm = computeCreditsMetrics(a.credits);
+      if (cm) {
+        if (a.credits.updatedAt) {
+          creditsTip = t("accounts.creditsDetailTip", {
+            used: fmtNum(cm.used),
+            size: fmtNum(cm.size),
+            time: fmtTime(a.credits.updatedAt),
+          });
+        }
+        const metaParts = [];
+        if (cm.hasTotal) metaParts.push(`${Math.round(cm.pct)}%`);
+        if (a.credits.updatedAt) metaParts.push(fmtTime(a.credits.updatedAt));
+        const metaText = metaParts.join(" · ");
+        if (cm.hasTotal) {
+          const toneCls = cm.tone ? ` ${cm.tone}` : "";
+          creditsHTML = `
+            <div class="credit-cell">
+              <div class="credit-cell-top">
+                <span class="credit-remain${toneCls}">${esc(fmtNum(cm.remain))}</span>
+                <span class="credit-size">/ ${esc(fmtNum(cm.size))}</span>
+              </div>
+              <div class="credit-bar">
+                <div class="credit-bar-fill${toneCls}" style="width:${cm.pct.toFixed(1)}%"></div>
+              </div>
+              ${metaText ? `<div class="credit-cell-meta">${esc(metaText)}</div>` : ""}
+            </div>`;
+        } else {
+          creditsHTML = `
+            <div>${esc(fmtNum(cm.remain))}</div>
+            ${a.credits.updatedAt ? `<div class="cell-sub" style="max-width:none">${esc(fmtTime(a.credits.updatedAt))}</div>` : ""}`;
+        }
       }
 
+      const pri = Number(a.priority || 0);
+      const priLabel = pri > 0 ? `+${pri}` : String(pri);
+      const priCls = pri > 0 ? "is-success" : (pri < 0 ? "is-warning" : "muted");
       const toggleDisabled = a.banned || a.refreshRevoked;
       const toggleTitle = a.banned
         ? t("accounts.toggleBanned")
@@ -1498,10 +1609,8 @@
           </td>
           <td class="hide-xs mono muted" style="font-size:12px;white-space:nowrap">${esc(a.realm.toUpperCase())} · ${esc(a.clientPlatform)}</td>
           <td class="hide-xs mono muted" style="font-size:12px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(proxyLabel)}</td>
-          <td class="num" title="${esc(creditsTip)}">
-            <div>${esc(remain)}</div>
-            ${creditsSub}
-          </td>
+          <td class="num hide-xs mono ${priCls}" style="font-size:12px;white-space:nowrap">${esc(priLabel)}</td>
+          <td class="num" title="${esc(creditsTip)}">${creditsHTML}</td>
           <td style="text-align:center" data-stop-row>
             <button type="button" class="switch" role="switch" aria-checked="${a.enabled ? "true" : "false"}" aria-label="${esc(t("accounts.toggleAria", { name: displayName }))}" title="${esc(toggleTitle)}" data-toggle-uid="${esc(a.uid)}" ${toggleDisabled ? "disabled" : ""}>
               <span class="switch-thumb"></span>
@@ -1512,22 +1621,53 @@
   }
 
   function renderRequests() {
-    const mode = $("#filterReqStatus").value;
-    const rows = state.requests.filter((r) => mode !== "err" || r.status >= 400 || r.error);
-    $("#navCountRequests").textContent = String(state.requests.length);
+    const rows = state.requests;
+    const total = Number(state.requestsTotal || 0);
+    const retained = Number(state.requestsRetained || total);
+    const limit = Number(state.reqLimit || 100);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(Math.max(1, Number(state.reqPage || 1)), totalPages);
+    state.reqPage = page;
+
+    const badge = String(retained);
+    $("#navCountRequests").textContent = badge;
     const mr = $("#mobileCountRequests");
-    if (mr) mr.textContent = String(state.requests.length);
+    if (mr) mr.textContent = badge;
+
+    const sizeSel = $("#reqPageSize");
+    if (sizeSel && Number(sizeSel.value) !== limit) {
+      sizeSel.value = String(limit);
+      syncCustomSelect(sizeSel);
+    }
 
     const wrap = $("#requestsTableWrap");
     const empty = $("#requestsEmpty");
+    const pager = $("#requestsPager");
     const tbody = $("#requestsTbody");
     if (rows.length === 0) {
       wrap.hidden = true;
       empty.hidden = false;
+      if (pager) pager.hidden = total === 0;
+      if (pager && total > 0) {
+        $("#reqPagerSummary").textContent = `共 ${fmtNum(total)} 条`;
+        $("#reqPageLabel").textContent = `${page} / ${totalPages}`;
+        $("#reqPrevPage").disabled = page <= 1;
+        $("#reqNextPage").disabled = page >= totalPages;
+      }
       return;
     }
     wrap.hidden = false;
     empty.hidden = true;
+    if (pager) {
+      pager.hidden = false;
+      const start = (page - 1) * limit + 1;
+      const end = Math.min(total, start + rows.length - 1);
+      const retainedNote = total !== retained ? `（日志池共 ${fmtNum(retained)} 条）` : `（上限 ${fmtNum(state.requestsMaxLogs)} 条）`;
+      $("#reqPagerSummary").textContent = `第 ${fmtNum(start)}–${fmtNum(end)} / 共 ${fmtNum(total)} 条${retainedNote}`;
+      $("#reqPageLabel").textContent = `${page} / ${totalPages}`;
+      $("#reqPrevPage").disabled = page <= 1;
+      $("#reqNextPage").disabled = page >= totalPages;
+    }
     tbody.innerHTML = rows.map((r) => {
       const ok = r.status >= 200 && r.status < 300 && !r.error;
       const tokens = (r.promptTokens || 0) + (r.completionTokens || 0);
@@ -1678,13 +1818,15 @@
     list.innerHTML = state.keys.map((k) => `
       <div class="row-item">
         <div class="row-item-main">
-          <span class="row-item-title">${esc(k.name)} ${k.realm ? `<span class="muted mono" style="font-size:12px">(${esc(k.realm)})</span>` : ""}</span>
-          <span class="row-item-sub">${esc(k.key)}</span>
+          <span class="row-item-title">${esc(k.name)} ${k.realm ? `<span class="muted mono" style="font-size:12px;font-weight:400">(${esc(k.realm)})</span>` : ""}</span>
+          <button type="button" class="uid-cell" data-copy-key="${esc(k.key)}" title="${esc(t("keys.copyAria"))}">
+            <span class="row-item-sub">${esc(k.key)}</span>
+            ${ICONS.copy.replace("<svg", '<svg class="copy-inline-icon"')}
+          </button>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-          <button type="button" class="btn btn-sm btn-ghost" data-copy-key="${esc(k.key)}" aria-label="${esc(t("keys.copyAria"))}">${ICONS.copy}</button>
+        <div class="row-item-actions">
+          <button type="button" class="btn btn-sm btn-danger-outline" data-del-key="${esc(k.id)}">${esc(t("common.delete"))}</button>
           <button type="button" class="switch" role="switch" aria-checked="${k.enabled ? "true" : "false"}" aria-label="${esc(t("keys.toggleAria"))}" data-toggle-key="${esc(k.id)}"><span class="switch-thumb"></span></button>
-          <button type="button" class="btn btn-sm btn-ghost" data-del-key="${esc(k.id)}">${esc(t("common.delete"))}</button>
         </div>
       </div>`).join("");
   }
@@ -1709,11 +1851,10 @@
               <span class="row-item-sub">${esc(p.url)}</span>
               ${probeHTML}
             </div>
-            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+            <div class="row-item-actions">
               <button type="button" class="btn btn-sm" data-test-proxy="${esc(p.id)}">${esc(t("common.test"))}</button>
-              <button type="button" class="btn btn-sm btn-ghost" data-edit-proxy="${esc(p.id)}">${esc(t("common.edit"))}</button>
+              <button type="button" class="btn btn-sm btn-icon btn-sm-icon" data-proxy-menu="${esc(p.id)}" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false" title="更多操作">${ICONS.more}</button>
               <button type="button" class="switch" role="switch" aria-checked="${p.enabled ? "true" : "false"}" aria-label="${esc(t("proxies.toggleAria", { name: p.name }))}" title="${esc(p.enabled ? t("accounts.toggleOn") : t("accounts.toggleOff"))}" data-toggle-proxy="${esc(p.id)}"><span class="switch-thumb"></span></button>
-              <button type="button" class="btn btn-sm btn-ghost" data-del-proxy="${esc(p.id)}">${esc(t("common.delete"))}</button>
             </div>
           </div>`;
         }).join("");
@@ -1725,6 +1866,7 @@
       sel.innerHTML = `<option value="">${esc(t("drawer.proxySlotDirect"))}</option>` +
         state.proxies.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
       sel.value = cur;
+      syncCustomSelect(sel);
     }
   }
 
@@ -1795,24 +1937,43 @@
 
   function renderDeviceTokenStatus(st) {
     const el = $("#deviceTokenStatusLine");
-    if (!el) return;
-    if (!st || !st.configured) {
-      el.textContent = t("policy.deviceTokenUnconfigured");
-      return;
+    if (el) {
+      if (!st || !st.configured) {
+        el.textContent = t("policy.deviceTokenUnconfigured");
+      } else if (st.loaded) {
+        let src = st.source || st.mode || "file";
+        if (st.pushedAccounts > 0) src += ` · +${st.pushedAccounts}acct`;
+        if (st.stale) src += " · stale";
+        el.textContent = t("policy.deviceTokenLoaded")
+          .replace("{masked}", st.masked || "***")
+          .replace("{len}", String(st.length || 0))
+          .replace("{src}", src)
+          .replace("{ttl}", String(st.ttlSeconds || 5));
+      } else {
+        el.textContent = t("policy.deviceTokenError").replace("{err}", st.error || "—");
+      }
     }
-    if (st.loaded) {
-      el.textContent = t("policy.deviceTokenLoaded")
-        .replace("{masked}", st.masked || "***")
-        .replace("{len}", String(st.length || 0))
-        .replace("{ttl}", String(st.ttlSeconds || 60));
-      return;
+    const sum = $("#feederSummaryLine");
+    if (sum) {
+      const total = (state.deviceTokenFeeders || []).length;
+      if (!st || !st.configured) {
+        sum.textContent = "尚未配置取票源 · 点击右上角「添加取票源」开始对接";
+      } else if (total > 0) {
+        const ready = (st.feeders || []).filter((f) => f.ready && !f.error).length;
+        const defName = state.defaultFeeder || st.defaultFeeder || "";
+        sum.textContent = `已配置 ${total} 个取票源（${ready} 个就绪）` + (defName ? ` · 默认：${defName}` : "");
+      } else if (st.loaded) {
+        sum.textContent = `当前使用 ${st.source || st.mode}：${st.masked || "***"}（${st.length || 0}B）`;
+      } else {
+        sum.textContent = `未就绪：${st.error || "—"}`;
+      }
     }
-    el.textContent = t("policy.deviceTokenError").replace("{err}", st.error || "—");
   }
 
   function renderSettings() {
     const ov = state.overview || {};
     $("#setScheduleMode").value = ov.scheduleMode || "round_robin";
+    syncCustomSelect($("#setScheduleMode"));
     $("#setSwitchCool").value = ov.switchCooldownSeconds ?? 60;
     $("#setConc").value = ov.maxConcurrentPerAccount || 1;
     $("#setHold").value = ov.restrictionHoldSeconds ?? 300;
@@ -1820,8 +1981,186 @@
     if (dtFile) dtFile.value = ov.deviceTokenFile || "";
     const dtIntl = $("#setDeviceTokenIntl");
     if (dtIntl) dtIntl.checked = !!ov.deviceTokenIntl;
+    state.deviceTokenFeeders = Array.isArray(ov.deviceTokenFeeders) ? ov.deviceTokenFeeders : [];
+    state.defaultFeeder = ov.defaultFeeder || "";
     renderDeviceTokenStatus(ov.deviceTokenStatus);
+    renderFeeders();
     renderLogRefreshUI();
+  }
+
+  function accountLabelByUID(uid) {
+    const acc = (state.accounts || []).find((a) => a.uid === uid);
+    if (!acc) return uid.slice(0, 8) + "…";
+    return acc.nickname || acc.email || uid.slice(0, 8) + "…";
+  }
+
+  function renderFeeders() {
+    const list = state.deviceTokenFeeders || [];
+    const tabCount = $("#tabCountFeeders");
+    if (tabCount) tabCount.textContent = String(list.length);
+    const box = $("#feedersList");
+    if (!box) return;
+    if (!list.length) {
+      box.innerHTML = `<div class="empty-state">暂无取票源，点击右上角「添加取票源」。</div>`;
+      return;
+    }
+    const statusMap = {};
+    const stFeeders = (state.overview && state.overview.deviceTokenStatus && state.overview.deviceTokenStatus.feeders) || [];
+    stFeeders.forEach((sf) => { statusMap[sf.name] = sf; });
+
+    box.innerHTML = list.map((f) => {
+      const sf = state.feederTests[f.name] || statusMap[f.name] || {};
+      const isDefault = state.defaultFeeder && state.defaultFeeder === f.name;
+      const enabled = f.enabled !== false;
+      const modeLabel = f.url ? "HTTP" : "文件";
+      const target = f.url || f.path || "";
+      const keyLabel = f.url ? (f.hasApiKey ? " · 已配密钥" : " · 无密钥") : "";
+
+      let dotCls = "";
+      let stateText = "待检测";
+      if (!enabled) {
+        stateText = "已停用";
+      } else if (sf.ready && !sf.error) {
+        dotCls = "is-ready";
+        const lat = sf.latencyMs ? ` · ${sf.latencyMs}ms` : "";
+        stateText = `${sf.masked || "***"} · ${sf.length || 0}B${lat}`;
+      } else if (sf.error) {
+        dotCls = sf.error.includes("待测试") ? "is-warn" : "is-error";
+        stateText = sf.error;
+      }
+
+      const uids = Array.isArray(f.uids) ? f.uids : [];
+      const pfxs = Array.isArray(f.uidPrefixes) ? f.uidPrefixes : [];
+      const bindParts = [];
+      if (uids.length) bindParts.push("绑定账号：" + uids.map(accountLabelByUID).join("、"));
+      if (pfxs.length) bindParts.push("前缀：" + pfxs.join(", "));
+      const bindText = bindParts.length ? bindParts.join(" · ") : (isDefault ? "默认承接未绑定账号" : "暂未绑定账号");
+
+      return `
+        <div class="row-item">
+          <div class="row-item-main">
+            <div class="feeder-title-line">
+              <span class="feeder-status-dot ${dotCls}" aria-hidden="true"></span>
+              <span class="row-item-title">${esc(f.name)}</span>
+              ${isDefault ? `<span class="feeder-default-tag">默认</span>` : ""}
+              <span class="muted feeder-mode-meta">${esc(modeLabel)}${esc(keyLabel)}</span>
+            </div>
+            <span class="row-item-sub mono">${esc(target)}</span>
+            <div class="feeder-meta-line">
+              <span class="mono ${sf.error && !sf.error.includes("待测试") ? "feeder-err-text" : ""}">${esc(stateText)}</span>
+              <span class="feeder-sep">·</span>
+              <span class="feeder-bind-text">${esc(bindText)}</span>
+            </div>
+          </div>
+          <div class="row-item-actions feeder-actions">
+            <button type="button" class="btn btn-sm" data-feeder-test="${esc(f.name)}">测试</button>
+            <button type="button" class="btn btn-sm btn-icon btn-sm-icon" data-feeder-menu="${esc(f.name)}" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false" title="更多操作">${ICONS.more}</button>
+            <button type="button" class="switch" role="switch" aria-checked="${enabled ? "true" : "false"}" aria-label="切换 ${esc(f.name)} 启用状态" data-feeder-toggle="${esc(f.name)}"><span class="switch-thumb"></span></button>
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  function setFeederMode(mode) {
+    const m = mode === "file" ? "file" : "http";
+    state.feederMode = m;
+    $$("[data-feeder-mode]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.feederMode === m);
+    });
+    const hf = $("#feederHttpFields");
+    const ff = $("#feederFileFields");
+    if (hf) hf.hidden = m !== "http";
+    if (ff) ff.hidden = m !== "file";
+  }
+
+  function renderFeederAccountsPicker(selectedUIDs) {
+    const box = $("#feederAccountsPicker");
+    if (!box) return;
+    const set = new Set(selectedUIDs || []);
+    const accts = state.accounts || [];
+    if (!accts.length) {
+      box.innerHTML = `<span class="muted" style="font-size:12px">当前还没有导入账号，可先保存并设为默认取票源。</span>`;
+      return;
+    }
+    box.innerHTML = accts.map((a) => {
+      const label = a.nickname || a.email || a.uid.slice(0, 12);
+      const shortUID = a.uid.length > 14 ? a.uid.slice(0, 8) + "…" + a.uid.slice(-4) : a.uid;
+      return `
+        <label class="feeder-account-opt">
+          <input type="checkbox" value="${esc(a.uid)}" ${set.has(a.uid) ? "checked" : ""}>
+          <span>${esc(label)}</span>
+          <span class="feeder-account-uid mono">${esc(shortUID)}</span>
+        </label>`;
+    }).join("");
+  }
+
+  function showFeederModalMsg(text, isOk) {
+    const el = $("#feederModalMsg");
+    if (!el) return;
+    el.className = isOk ? "feeder-ok-msg" : "login-error";
+    el.textContent = text;
+    el.hidden = !text;
+  }
+
+  function openFeederModal(name) {
+    const existing = name ? (state.deviceTokenFeeders || []).find((f) => f.name === name) : null;
+    state.editingFeederName = existing ? existing.name : null;
+    $("#feederModalTitle").textContent = existing ? `编辑取票源 · ${existing.name}` : "添加取票源";
+    const nameEl = $("#feederNameInput");
+    nameEl.value = existing ? existing.name : "";
+    nameEl.disabled = !!existing;
+    const mode = existing && !existing.url && existing.path ? "file" : "http";
+    setFeederMode(mode);
+    $("#feederUrlInput").value = existing ? (existing.url || "") : "";
+    const keyEl = $("#feederApiKeyInput");
+    keyEl.value = "";
+    keyEl.placeholder = existing && existing.hasApiKey ? "已保存密钥（留空表示不修改）" : "留空表示不启用密钥";
+    $("#feederClearKeyWrap").hidden = !(existing && existing.hasApiKey);
+    $("#feederClearKeyInput").checked = false;
+    $("#feederPathInput").value = existing ? (existing.path || "") : "";
+    $("#feederPrefixesInput").value = existing && Array.isArray(existing.uidPrefixes) ? existing.uidPrefixes.join(", ") : "";
+    $("#feederDefaultInput").checked = existing ? state.defaultFeeder === existing.name : !(state.deviceTokenFeeders || []).length;
+    renderFeederAccountsPicker(existing ? existing.uids : []);
+    showFeederModalMsg("", false);
+    openModal("#feederModal");
+    (existing ? (mode === "http" ? $("#feederUrlInput") : $("#feederPathInput")) : nameEl).focus();
+  }
+
+  function readFeederModalPayload() {
+    const mode = state.feederMode || "http";
+    const name = ($("#feederNameInput").value || "").trim();
+    const url = mode === "http" ? ($("#feederUrlInput").value || "").trim() : "";
+    const apiKey = mode === "http" ? ($("#feederApiKeyInput").value || "").trim() : "";
+    const clearApiKey = mode === "http" && !!$("#feederClearKeyInput").checked;
+    const path = mode === "file" ? ($("#feederPathInput").value || "").trim() : "";
+    const uids = Array.from($$("#feederAccountsPicker input[type='checkbox']:checked")).map((c) => c.value);
+    const pfxRaw = ($("#feederPrefixesInput").value || "").trim();
+    const uidPrefixes = pfxRaw ? pfxRaw.split(",").map((s) => s.trim()).filter(Boolean) : [];
+    const existing = state.editingFeederName
+      ? (state.deviceTokenFeeders || []).find((f) => f.name === state.editingFeederName)
+      : null;
+    return {
+      name,
+      url,
+      apiKey,
+      clearApiKey,
+      path,
+      uids,
+      uidPrefixes,
+      enabled: existing ? existing.enabled !== false : true,
+      setDefault: !!$("#feederDefaultInput").checked,
+    };
+  }
+
+  function applyFeederResponse(res) {
+    if (!res) return;
+    if (Array.isArray(res.deviceTokenFeeders)) state.deviceTokenFeeders = res.deviceTokenFeeders;
+    if (typeof res.defaultFeeder === "string") state.defaultFeeder = res.defaultFeeder;
+    if (res.deviceTokenStatus) {
+      if (state.overview) state.overview.deviceTokenStatus = res.deviceTokenStatus;
+      renderDeviceTokenStatus(res.deviceTokenStatus);
+    }
+    renderFeeders();
   }
 
   /* Inspector Drawer */
@@ -1834,7 +2173,9 @@
     $("#drawerTuringLabel").textContent = turingText(acc.turingMode);
     renderProxies();
     $("#drawerProxySlot").value = acc.proxySlot || "";
+    syncCustomSelect($("#drawerProxySlot"));
     $("#drawerProxyUrl").value = acc.proxyUrl || "";
+    $("#drawerPriority").value = String(Number(acc.priority || 0));
     $("#drawerNote").value = acc.note || "";
     $("#btnUnbanAccount").hidden = !acc.banned;
     const probe = $("#probeResult");
@@ -1856,6 +2197,43 @@
         alertEl.hidden = false;
       } else {
         alertEl.hidden = true;
+      }
+    }
+
+    const creditsCard = $("#drawerCreditsCard");
+    if (creditsCard) {
+      const cm = computeCreditsMetrics(acc.credits);
+      if (cm) {
+        const tier = acc.credits.isPaidUser ? t("drawer.kvPaid") : t("drawer.kvFree");
+        const toneCls = cm.tone ? ` ${cm.tone}` : "";
+        const pctLabel = cm.hasTotal ? `${Math.round(cm.pct)}%` : "—";
+        creditsCard.innerHTML = `
+          <div class="drawer-credit-head">
+            <div class="drawer-credit-title-row">
+              <span>${esc(t("drawer.kvCredits"))}</span>
+              <span class="drawer-credit-tier">${esc(tier)}</span>
+            </div>
+            <span class="drawer-credit-pct${toneCls}">${esc(pctLabel)}</span>
+          </div>
+          ${cm.hasTotal ? `<div class="credit-bar is-lg"><div class="credit-bar-fill${toneCls}" style="width:${cm.pct.toFixed(1)}%"></div></div>` : ""}
+          <div class="drawer-credit-stats">
+            <div class="drawer-credit-stat">
+              <span class="drawer-credit-stat-label">${esc(t("drawer.kvCreditsRemain"))}</span>
+              <span class="drawer-credit-stat-val">${esc(fmtNum(cm.remain))}</span>
+            </div>
+            <div class="drawer-credit-stat">
+              <span class="drawer-credit-stat-label">${esc(t("drawer.kvCreditsUsed"))}</span>
+              <span class="drawer-credit-stat-val">${esc(fmtNum(cm.used))}</span>
+            </div>
+            <div class="drawer-credit-stat">
+              <span class="drawer-credit-stat-label">${esc(t("drawer.kvCreditsSize"))}</span>
+              <span class="drawer-credit-stat-val">${esc(cm.hasTotal ? fmtNum(cm.size) : "—")}</span>
+            </div>
+          </div>
+          ${acc.credits.updatedAt ? `<div class="drawer-credit-foot">${esc(t("accounts.creditsUpdatedTip", { time: fmtTimeWithRel(acc.credits.updatedAt, "past") }))}</div>` : ""}`;
+        creditsCard.hidden = false;
+      } else {
+        creditsCard.hidden = true;
       }
     }
 
@@ -1953,6 +2331,325 @@
       state.selectedUID = null;
     }, 210);
   }
+
+  function computeCreditsMetrics(credits) {
+    if (!credits) return null;
+    const size = Math.max(0, Number(credits.size || 0));
+    const used = Math.max(0, Number(credits.used || 0));
+    const remain = credits.remain != null ? Math.max(0, Number(credits.remain)) : Math.max(0, size - used);
+    const hasTotal = size > 0;
+    const pct = hasTotal ? Math.max(0, Math.min(100, (remain / size) * 100)) : 0;
+    const tone = !hasTotal ? "" : (pct <= 10 ? "is-danger" : (pct <= 30 ? "is-warning" : ""));
+    return { remain, used, size, hasTotal, pct, tone };
+  }
+
+  /* Custom Select Component (Progressive Enhancement over native <select>) */
+  const SELECT_CHEVRON_SVG = `<svg class="ui-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+  const SELECT_CHECK_SVG = `<svg class="ui-select-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+
+  let activeSelectMenu = null;
+  let activeSelectState = null;
+
+  function closeCustomSelect(restoreFocus = false) {
+    if (!activeSelectState) return;
+    const st = activeSelectState;
+    const menu = activeSelectMenu;
+    activeSelectState = null;
+    activeSelectMenu = null;
+    st.trigger.setAttribute("aria-expanded", "false");
+    st.activeIndex = -1;
+    if (menu) {
+      menu.classList.remove("is-open");
+      menu.classList.add("is-closing");
+      setTimeout(() => menu.remove(), 140);
+    }
+    if (restoreFocus && st.trigger) st.trigger.focus();
+  }
+
+  function syncCustomSelect(selectEl) {
+    if (!selectEl || !selectEl._uiSelect) return;
+    const { trigger, labelEl, valueEl } = selectEl._uiSelect;
+    const opts = Array.from(selectEl.options || []);
+    const cur = opts.find((o) => o.value === selectEl.value) || opts[0];
+    const dot = cur ? cur.dataset.dot : "";
+    const oldDot = valueEl.querySelector(".dot");
+    if (oldDot) oldDot.remove();
+    if (dot) {
+      const dotEl = document.createElement("span");
+      dotEl.className = `dot is-${dot}`;
+      dotEl.setAttribute("aria-hidden", "true");
+      valueEl.insertBefore(dotEl, labelEl);
+    }
+    labelEl.textContent = cur ? cur.textContent.trim() : "—";
+    trigger.disabled = Boolean(selectEl.disabled);
+    const aria = selectEl.getAttribute("aria-label");
+    if (aria) trigger.setAttribute("aria-label", aria);
+    else trigger.removeAttribute("aria-label");
+  }
+
+  function syncAllCustomSelects() {
+    $$("select.select").forEach(syncCustomSelect);
+  }
+
+  function positionSelectMenu(trigger, menu) {
+    const rect = trigger.getBoundingClientRect();
+    const minW = Math.max(rect.width, 132);
+    menu.style.minWidth = `${Math.round(minW)}px`;
+    const mw = Math.max(menu.offsetWidth || minW, minW);
+    const mh = Math.min(menu.scrollHeight || 160, 268);
+    let left = rect.left;
+    if (left + mw > window.innerWidth - 8) left = window.innerWidth - mw - 8;
+    if (left < 8) left = 8;
+    let top = rect.bottom + 6;
+    let originY = "top";
+    if (top + mh > window.innerHeight - 12 && rect.top - mh - 6 > 8) {
+      top = rect.top - mh - 6;
+      originY = "bottom";
+    }
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.top = `${Math.round(top)}px`;
+    menu.style.transformOrigin = `center ${originY}`;
+  }
+
+  function setSelectMenuActiveIndex(index) {
+    if (!activeSelectMenu || !activeSelectState) return;
+    const items = Array.from(activeSelectMenu.querySelectorAll(".ui-select-option:not(:disabled)"));
+    if (!items.length) return;
+    const next = ((index % items.length) + items.length) % items.length;
+    items.forEach((btn, i) => btn.classList.toggle("is-active", i === next));
+    activeSelectState.activeIndex = next;
+    items[next].scrollIntoView({ block: "nearest" });
+  }
+
+  function openCustomSelect(selectEl) {
+    const st = selectEl._uiSelect;
+    if (!st || selectEl.disabled) return;
+    if (activeSelectState === st) {
+      closeCustomSelect(false);
+      return;
+    }
+    closeRowMenu();
+    closeCustomSelect(false);
+
+    const isCompact = selectEl.classList.contains("select-compact");
+    const menu = document.createElement("div");
+    menu.className = "ui-select-menu" + (isCompact ? " is-compact" : "");
+    menu.setAttribute("role", "listbox");
+
+    const opts = Array.from(selectEl.options || []);
+    let selectedEnabledIdx = 0;
+    let enabledCounter = 0;
+    opts.forEach((opt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ui-select-option" + (isCompact ? " is-compact-dot" : "");
+      btn.setAttribute("role", "option");
+      const isSelected = opt.value === selectEl.value;
+      btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+      btn.disabled = Boolean(opt.disabled);
+      if (!btn.disabled && isSelected) selectedEnabledIdx = enabledCounter;
+      if (!btn.disabled) enabledCounter += 1;
+
+      const dotHTML = opt.dataset.dot
+        ? `<span class="dot is-${esc(opt.dataset.dot)}" aria-hidden="true"></span>`
+        : "";
+      btn.innerHTML = `<span class="ui-select-option-main">${dotHTML}<span class="ui-select-option-label">${esc(opt.textContent.trim())}</span></span>${SELECT_CHECK_SVG}`;
+      btn.addEventListener("click", () => {
+        if (opt.disabled) return;
+        const changed = selectEl.value !== opt.value;
+        selectEl.value = opt.value;
+        syncCustomSelect(selectEl);
+        closeCustomSelect(true);
+        if (changed) selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      btn.addEventListener("pointerenter", () => {
+        if (btn.disabled) return;
+        const enabled = Array.from(menu.querySelectorAll(".ui-select-option:not(:disabled)"));
+        const idx = enabled.indexOf(btn);
+        if (idx >= 0) {
+          enabled.forEach((b, i) => b.classList.toggle("is-active", i === idx));
+          if (activeSelectState) activeSelectState.activeIndex = idx;
+        }
+      });
+      menu.appendChild(btn);
+    });
+
+    document.body.appendChild(menu);
+    activeSelectMenu = menu;
+    activeSelectState = st;
+    st.trigger.setAttribute("aria-expanded", "true");
+    positionSelectMenu(st.trigger, menu);
+    setSelectMenuActiveIndex(selectedEnabledIdx);
+    requestAnimationFrame(() => menu.classList.add("is-open"));
+  }
+
+  function enhanceSelect(selectEl) {
+    if (!selectEl || selectEl._uiSelect) return;
+    const isBlock = selectEl.style.width === "100%" || selectEl.classList.contains("select-block");
+    const isCompact = selectEl.classList.contains("select-compact");
+
+    const wrap = document.createElement("div");
+    wrap.className = "ui-select" + (isBlock ? " is-block" : "");
+    selectEl.parentNode.insertBefore(wrap, selectEl);
+    wrap.appendChild(selectEl);
+
+    selectEl.classList.add("ui-select-native");
+    selectEl.tabIndex = -1;
+    selectEl.setAttribute("aria-hidden", "true");
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "ui-select-trigger" + (isCompact ? " is-compact" : "");
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.innerHTML = `<span class="ui-select-value"><span class="ui-select-label"></span></span>${SELECT_CHEVRON_SVG}`;
+    wrap.appendChild(trigger);
+
+    const valueEl = trigger.querySelector(".ui-select-value");
+    const labelEl = trigger.querySelector(".ui-select-label");
+    selectEl._uiSelect = { wrap, trigger, valueEl, labelEl, activeIndex: -1 };
+
+    trigger.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openCustomSelect(selectEl);
+    });
+    trigger.addEventListener("keydown", (e) => {
+      const isOpen = activeSelectState === selectEl._uiSelect;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!isOpen) {
+          openCustomSelect(selectEl);
+        } else {
+          const delta = e.key === "ArrowDown" ? 1 : -1;
+          setSelectMenuActiveIndex(selectEl._uiSelect.activeIndex + delta);
+        }
+      } else if (e.key === "Home" && isOpen) {
+        e.preventDefault();
+        setSelectMenuActiveIndex(0);
+      } else if (e.key === "End" && isOpen) {
+        e.preventDefault();
+        setSelectMenuActiveIndex(9999);
+      } else if (e.key === "Enter" || e.key === " ") {
+        if (isOpen && activeSelectMenu) {
+          e.preventDefault();
+          const enabled = Array.from(activeSelectMenu.querySelectorAll(".ui-select-option:not(:disabled)"));
+          const pick = enabled[selectEl._uiSelect.activeIndex];
+          if (pick) pick.click();
+        }
+      } else if (e.key === "Tab" && isOpen) {
+        closeCustomSelect(false);
+      }
+    });
+
+    selectEl.addEventListener("change", () => syncCustomSelect(selectEl));
+
+    const observer = new MutationObserver(() => syncCustomSelect(selectEl));
+    observer.observe(selectEl, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["disabled", "aria-label", "data-dot"],
+    });
+
+    syncCustomSelect(selectEl);
+  }
+
+  function enhanceAllSelects() {
+    $$("select.select").forEach(enhanceSelect);
+  }
+
+  /* Floating Row Action Menu (Portal to document.body, fixed positioning) */
+  let activeMenuEl = null;
+  let activeMenuTrigger = null;
+
+  function closeRowMenu() {
+    if (activeMenuTrigger) {
+      activeMenuTrigger.setAttribute("aria-expanded", "false");
+      activeMenuTrigger = null;
+    }
+    if (!activeMenuEl) return;
+    const el = activeMenuEl;
+    activeMenuEl = null;
+    el.classList.remove("is-open");
+    el.classList.add("is-closing");
+    setTimeout(() => el.remove(), 150);
+  }
+
+  function openRowMenu(trigger, items) {
+    if (activeMenuTrigger === trigger) {
+      closeRowMenu();
+      return;
+    }
+    closeCustomSelect(false);
+    closeRowMenu();
+    const menu = document.createElement("div");
+    menu.className = "row-menu";
+    menu.setAttribute("role", "menu");
+    items.forEach((it) => {
+      if (it.divider) {
+        const sep = document.createElement("div");
+        sep.className = "row-menu-sep";
+        menu.appendChild(sep);
+        return;
+      }
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "row-menu-item" + (it.danger ? " is-danger" : "");
+      btn.setAttribute("role", "menuitem");
+      btn.textContent = it.label;
+      if (it.disabled) btn.disabled = true;
+      btn.addEventListener("click", () => {
+        closeRowMenu();
+        if (it.onClick) it.onClick();
+      });
+      menu.appendChild(btn);
+    });
+    document.body.appendChild(menu);
+
+    const rect = trigger.getBoundingClientRect();
+    const mw = menu.offsetWidth || 136;
+    const mh = menu.offsetHeight || 100;
+    let left = rect.right - mw;
+    if (left < 8) left = 8;
+    if (left + mw > window.innerWidth - 8) left = window.innerWidth - mw - 8;
+    let top = rect.bottom + 6;
+    let originY = "top";
+    if (top + mh > window.innerHeight - 12 && rect.top - mh - 6 > 8) {
+      top = rect.top - mh - 6;
+      originY = "bottom";
+    }
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    menu.style.transformOrigin = `right ${originY}`;
+
+    activeMenuEl = menu;
+    activeMenuTrigger = trigger;
+    trigger.setAttribute("aria-expanded", "true");
+    requestAnimationFrame(() => menu.classList.add("is-open"));
+  }
+
+  document.addEventListener("click", (e) => {
+    if (activeSelectMenu && activeSelectState) {
+      const inMenu = activeSelectMenu.contains(e.target);
+      const inTrigger = activeSelectState.trigger && activeSelectState.trigger.contains(e.target);
+      if (!inMenu && !inTrigger) closeCustomSelect(false);
+    }
+    if (activeMenuEl) {
+      const inRowMenu = activeMenuEl.contains(e.target);
+      const inRowTrigger = activeMenuTrigger && activeMenuTrigger.contains(e.target);
+      if (!inRowMenu && !inRowTrigger) closeRowMenu();
+    }
+  });
+  window.addEventListener("scroll", (e) => {
+    if (activeSelectMenu && !activeSelectMenu.contains(e.target)) closeCustomSelect(false);
+    if (activeMenuEl && !activeMenuEl.contains(e.target)) closeRowMenu();
+  }, true);
+  window.addEventListener("resize", () => {
+    closeCustomSelect(false);
+    closeRowMenu();
+  });
 
   /* Modals */
   function openModal(id) {
@@ -2073,7 +2770,41 @@
 
     $("#accountSearch").addEventListener("input", renderAccounts);
     $("#filterStatus").addEventListener("change", renderAccounts);
-    $("#filterReqStatus").addEventListener("change", renderRequests);
+    $("#filterReqStatus").addEventListener("change", () => {
+      state.reqStatus = $("#filterReqStatus").value;
+      state.reqPage = 1;
+      loadRequests({ silent: true });
+    });
+    $("#reqSearch")?.addEventListener("input", () => {
+      clearTimeout(state.reqSearchTimer);
+      state.reqSearchTimer = setTimeout(() => {
+        state.reqQuery = ($("#reqSearch")?.value || "").trim();
+        state.reqPage = 1;
+        loadRequests({ silent: true });
+      }, 250);
+    });
+    $("#reqPageSize")?.addEventListener("change", () => {
+      const next = Number($("#reqPageSize").value || 100);
+      if ([50, 100, 200, 500].includes(next)) {
+        state.reqLimit = next;
+        localStorage.setItem("ccp_req_limit", String(next));
+        state.reqPage = 1;
+        loadRequests({ silent: true });
+      }
+    });
+    $("#reqPrevPage")?.addEventListener("click", () => {
+      if (state.reqPage > 1) {
+        state.reqPage -= 1;
+        loadRequests({ silent: false });
+      }
+    });
+    $("#reqNextPage")?.addEventListener("click", () => {
+      const totalPages = Math.max(1, Math.ceil((state.requestsTotal || 0) / (state.reqLimit || 100)));
+      if (state.reqPage < totalPages) {
+        state.reqPage += 1;
+        loadRequests({ silent: false });
+      }
+    });
     $("#modelSearch")?.addEventListener("input", renderModels);
     $("#modelFreeOnly")?.addEventListener("change", renderModels);
     $("#modelsTbody")?.addEventListener("click", (e) => {
@@ -2189,12 +2920,15 @@
 
     $("#btnSaveAccountMeta").addEventListener("click", async () => {
       if (!state.selectedUID) return;
+      const rawPri = Number.parseInt($("#drawerPriority").value, 10);
+      const priority = Number.isNaN(rawPri) ? 0 : Math.max(-100, Math.min(100, rawPri));
       try {
         const res = await api(`/api/admin/accounts/${encodeURIComponent(state.selectedUID)}`, {
           method: "PATCH",
           body: JSON.stringify({
             proxySlot: $("#drawerProxySlot").value,
             proxyUrl: $("#drawerProxyUrl").value.trim(),
+            priority,
             note: $("#drawerNote").value,
           }),
         });
@@ -2226,7 +2960,7 @@
 
     $("#btnFetchCredits").addEventListener("click", async () => {
       if (!state.selectedUID) return;
-      const confirmed = window.confirm(t("drawer.creditsConfirm"));
+      const confirmed = await confirmDialog(t("drawer.creditsBtn"), t("drawer.creditsConfirm"));
       if (!confirmed) return;
       const btn = $("#btnFetchCredits");
       btn.disabled = true;
@@ -2368,6 +3102,9 @@
       if (!ok) return;
       await api("/api/admin/requests", { method: "DELETE" });
       state.requests = [];
+      state.requestsTotal = 0;
+      state.requestsRetained = 0;
+      state.reqPage = 1;
       state.logLastUpdatedAt = Date.now();
       renderRequests();
       renderLogRefreshUI();
@@ -2461,16 +3198,37 @@
         renderProxies();
         return;
       }
-      const editBtn = e.target.closest("[data-edit-proxy]");
-      if (editBtn) {
-        const slot = state.proxies.find((x) => x.id === editBtn.dataset.editProxy);
+      const menuBtn = e.target.closest("[data-proxy-menu]");
+      if (menuBtn) {
+        const id = menuBtn.dataset.proxyMenu;
+        const slot = state.proxies.find((x) => x.id === id);
         if (!slot) return;
-        state.editingProxyId = slot.id;
-        $("#editProxyName").value = slot.name || "";
-        $("#editProxyUrl").value = slot.url || "";
-        $("#editProxyError").hidden = true;
-        openModal("#editProxyModal");
-        setTimeout(() => $("#editProxyName").focus(), 60);
+        openRowMenu(menuBtn, [
+          {
+            label: t("common.edit"),
+            onClick: () => {
+              state.editingProxyId = slot.id;
+              $("#editProxyName").value = slot.name || "";
+              $("#editProxyUrl").value = slot.url || "";
+              $("#editProxyError").hidden = true;
+              openModal("#editProxyModal");
+              setTimeout(() => $("#editProxyName").focus(), 60);
+            },
+          },
+          { divider: true },
+          {
+            label: t("common.delete"),
+            danger: true,
+            onClick: async () => {
+              const ok = await confirmDialog(t("proxies.deleteTitle"), t("proxies.deleteConfirm"));
+              if (!ok) return;
+              const res = await api(`/api/admin/proxies/${encodeURIComponent(id)}`, { method: "DELETE" });
+              state.proxies = res.proxies || [];
+              renderProxies();
+              showToast(t("proxies.deleted"), false, true);
+            },
+          },
+        ]);
         return;
       }
       const sw = e.target.closest("[data-toggle-proxy]");
@@ -2544,8 +3302,6 @@
         switchCooldownSeconds: Number($("#setSwitchCool").value || 0),
         maxConcurrentPerAccount: Number($("#setConc").value || 1),
         restrictionHoldSeconds: Number($("#setHold").value || 0),
-        deviceTokenFile: ($("#setDeviceTokenFile")?.value || "").trim(),
-        deviceTokenIntl: !!$("#setDeviceTokenIntl")?.checked,
       };
       const np = $("#setNewPassword").value.trim();
       if (np) body.newPanelPassword = np;
@@ -2560,22 +3316,249 @@
       }
     });
 
-    $("#btnReloadDeviceToken")?.addEventListener("click", async () => {
+    $("#btnGoFeedersTab")?.addEventListener("click", () => setAccessTab("feeders"));
+    $("#btnOpenAddFeeder")?.addEventListener("click", () => openFeederModal(null));
+    $("#feederCancelBtn")?.addEventListener("click", () => closeModal("#feederModal"));
+    $$("[data-feeder-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => setFeederMode(btn.dataset.feederMode));
+    });
+
+    $("#btnReloadAllFeeders")?.addEventListener("click", async () => {
+      const btn = $("#btnReloadAllFeeders");
+      btn.disabled = true;
       try {
         const res = await api("/api/admin/settings/device-token/reload", { method: "POST" });
+        state.feederTests = {};
         if (res && res.deviceTokenStatus) {
           if (state.overview) state.overview.deviceTokenStatus = res.deviceTokenStatus;
           renderDeviceTokenStatus(res.deviceTokenStatus);
+          renderFeeders();
         }
-        showToast(t("policy.deviceTokenReloaded"), false, true);
+        showToast("已完成全部检测", false, true);
+      } catch (err) {
+        showToast(err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("#btnSaveFeederAdvanced")?.addEventListener("click", async () => {
+      try {
+        const res = await api("/api/admin/settings", {
+          method: "PATCH",
+          body: JSON.stringify({
+            deviceTokenFile: ($("#setDeviceTokenFile")?.value || "").trim(),
+            deviceTokenIntl: !!$("#setDeviceTokenIntl")?.checked,
+          }),
+        });
+        applyFeederResponse(res);
+        showToast("已保存备用设置", false, true);
       } catch (err) {
         showToast(err.message, true);
       }
     });
 
+    $("#setDeviceTokenIntl")?.addEventListener("change", async () => {
+      try {
+        const res = await api("/api/admin/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ deviceTokenIntl: !!$("#setDeviceTokenIntl").checked }),
+        });
+        applyFeederResponse(res);
+        showToast("国际版开关已更新", false, true);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    $("#feederTestBtn")?.addEventListener("click", async () => {
+      const payload = readFeederModalPayload();
+      const btn = $("#feederTestBtn");
+      btn.disabled = true;
+      showFeederModalMsg("", false);
+      try {
+        const res = await api("/api/admin/device-token/feeders/test", {
+          method: "POST",
+          body: JSON.stringify({
+            name: state.editingFeederName || payload.name,
+            url: payload.url,
+            apiKey: payload.apiKey,
+            path: payload.path,
+          }),
+        });
+        const ts = res && res.status;
+        if (ts && ts.ready && !ts.error) {
+          const lat = ts.latencyMs ? ` · ${ts.latencyMs}ms` : "";
+          showFeederModalMsg(`连接成功：${ts.masked}（${ts.length}B${lat}）`, true);
+        } else {
+          showFeederModalMsg(`连接失败：${(ts && ts.error) || "未返回有效票据"}`, false);
+        }
+      } catch (err) {
+        showFeederModalMsg(err.message, false);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("#feederForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = readFeederModalPayload();
+      if (!payload.name) {
+        showFeederModalMsg("请填写名称", false);
+        return;
+      }
+      if (state.feederMode === "http" && !payload.url) {
+        showFeederModalMsg("请填写 HTTP 接口地址", false);
+        return;
+      }
+      if (state.feederMode === "file" && !payload.path) {
+        showFeederModalMsg("请填写本地文件绝对路径", false);
+        return;
+      }
+      const btn = $("#feederSaveBtn");
+      btn.disabled = true;
+      showFeederModalMsg("", false);
+      try {
+        const res = await api("/api/admin/device-token/feeders", {
+          method: "POST",
+          body: JSON.stringify({ ...payload, test: true }),
+        });
+        if (res.testStatus) state.feederTests[payload.name] = res.testStatus;
+        applyFeederResponse(res);
+        closeModal("#feederModal");
+        if (res.testStatus && res.testStatus.ready && !res.testStatus.error) {
+          showToast(`已保存并连通：${payload.name}`, false, true);
+        } else if (res.testStatus && res.testStatus.error) {
+          showToast(`已保存，但检测失败：${res.testStatus.error}`, true);
+        } else {
+          showToast(`已保存：${payload.name}`, false, true);
+        }
+      } catch (err) {
+        showFeederModalMsg(err.message, false);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("#feedersList")?.addEventListener("click", async (e) => {
+      const testBtn = e.target.closest("[data-feeder-test]");
+      if (testBtn) {
+        const name = testBtn.dataset.feederTest;
+        testBtn.disabled = true;
+        try {
+          const res = await api("/api/admin/device-token/feeders/test", {
+            method: "POST",
+            body: JSON.stringify({ name }),
+          });
+          if (res.status) state.feederTests[name] = res.status;
+          applyFeederResponse(res);
+          if (res.ok) {
+            showToast(`${name} 连通正常`, false, true);
+          } else {
+            showToast(`${name} 检测失败：${(res.status && res.status.error) || "未知错误"}`, true);
+          }
+        } catch (err) {
+          showToast(err.message, true);
+        } finally {
+          testBtn.disabled = false;
+        }
+        return;
+      }
+      const menuBtn = e.target.closest("[data-feeder-menu]");
+      if (menuBtn) {
+        const name = menuBtn.dataset.feederMenu;
+        const f = (state.deviceTokenFeeders || []).find((x) => x.name === name);
+        if (!f) return;
+        const isDefault = state.defaultFeeder && state.defaultFeeder === f.name;
+        const enabled = f.enabled !== false;
+        const items = [];
+        if (!isDefault && enabled) {
+          items.push({
+            label: "设为默认",
+            onClick: async () => {
+              try {
+                const res = await api("/api/admin/device-token/default-feeder", {
+                  method: "POST",
+                  body: JSON.stringify({ name }),
+                });
+                applyFeederResponse(res);
+                showToast(`已将 ${name} 设为默认`, false, true);
+              } catch (err) {
+                showToast(err.message, true);
+              }
+            },
+          });
+        }
+        items.push({
+          label: "编辑",
+          onClick: () => openFeederModal(name),
+        });
+        items.push({ divider: true });
+        items.push({
+          label: "删除",
+          danger: true,
+          onClick: async () => {
+            const ok = await confirmDialog(`删除取票源「${name}」？`, "删除后绑定到它的账号将回退到默认取票源或无票据状态。");
+            if (!ok) return;
+            try {
+              const res = await api("/api/admin/device-token/feeders/" + encodeURIComponent(name), { method: "DELETE" });
+              delete state.feederTests[name];
+              applyFeederResponse(res);
+              showToast(`已删除 ${name}`, false, true);
+            } catch (err) {
+              showToast(err.message, true);
+            }
+          },
+        });
+        openRowMenu(menuBtn, items);
+        return;
+      }
+      const toggleBtn = e.target.closest("[data-feeder-toggle]");
+      if (toggleBtn) {
+        const name = toggleBtn.dataset.feederToggle;
+        const f = (state.deviceTokenFeeders || []).find((x) => x.name === name);
+        if (!f) return;
+        try {
+          const res = await api("/api/admin/device-token/feeders", {
+            method: "POST",
+            body: JSON.stringify({
+              name: f.name,
+              url: f.url || "",
+              path: f.path || "",
+              uids: f.uids || [],
+              uidPrefixes: f.uidPrefixes || [],
+              enabled: f.enabled === false,
+            }),
+          });
+          applyFeederResponse(res);
+          showToast(`${name} 已${f.enabled === false ? "启用" : "停用"}`, false, true);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+        return;
+      }
+      const delBtn = e.target.closest("[data-feeder-del]");
+      if (delBtn) {
+        const name = delBtn.dataset.feederDel;
+        const ok = await confirmDialog(`删除取票源「${name}」？`, "删除后绑定到它的账号将回退到默认取票源或无票据状态。");
+        if (!ok) return;
+        try {
+          const res = await api("/api/admin/device-token/feeders/" + encodeURIComponent(name), { method: "DELETE" });
+          delete state.feederTests[name];
+          applyFeederResponse(res);
+          showToast(`已删除 ${name}`, false, true);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+      }
+    });
+
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        if (!$("#confirmModal").hidden) finishConfirm(false);
+        if (activeSelectMenu) closeCustomSelect(true);
+        else if (activeMenuEl) closeRowMenu();
+        else if (!$("#confirmModal").hidden) finishConfirm(false);
+        else if ($("#feederModal") && !$("#feederModal").hidden) closeModal("#feederModal");
         else if (!$("#editProxyModal").hidden) { state.editingProxyId = null; closeModal("#editProxyModal"); }
         else if (!$("#importModal").hidden) closeModal("#importModal");
         else if (!$("#inspectorDrawer").hidden) closeInspector();
@@ -2591,6 +3574,7 @@
 
   async function init() {
     applyTheme(localStorage.getItem("ccp_theme") || "light");
+    enhanceAllSelects();
     applyLang(state.lang);
     bindEvents();
     try {

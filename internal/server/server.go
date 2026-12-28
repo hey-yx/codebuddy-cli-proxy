@@ -22,8 +22,9 @@ const (
 	Version           = "0.1.0"
 	sessionCookieName = "ccp_session"
 	sessionTTL        = 7 * 24 * time.Hour
-	maxRequestLogs    = 2000
-	listRequestLimit  = 200
+	maxRequestLogs      = 10000
+	listRequestLimit    = 200
+	maxListRequestLimit = 1000
 )
 
 type RequestLog struct {
@@ -133,6 +134,25 @@ func (s *Server) registerRoutes() {
 
 	s.mux.HandleFunc("PATCH /api/admin/settings", s.requireAdmin(s.handleUpdateSettings))
 	s.mux.HandleFunc("POST /api/admin/settings/device-token/reload", s.requireAdmin(s.handleReloadDeviceToken))
+
+	s.mux.HandleFunc("GET /api/admin/device-token", s.requireAdminOrAPIKey(s.handleGetDeviceToken))
+	s.mux.HandleFunc("PUT /api/admin/device-token", s.requireAdminOrAPIKey(s.handlePutDeviceToken))
+	s.mux.HandleFunc("PUT /api/admin/device-token/accounts/{uid}", s.requireAdminOrAPIKey(s.handlePutAccountDeviceToken))
+	s.mux.HandleFunc("DELETE /api/admin/device-token", s.requireAdminOrAPIKey(s.handleDeleteDeviceToken))
+	s.mux.HandleFunc("DELETE /api/admin/device-token/accounts/{uid}", s.requireAdminOrAPIKey(s.handleDeleteAccountDeviceToken))
+
+	s.mux.HandleFunc("GET /api/admin/device-token/feeders", s.requireAdmin(s.handleListFeeders))
+	s.mux.HandleFunc("POST /api/admin/device-token/feeders", s.requireAdmin(s.handleUpsertFeeder))
+	s.mux.HandleFunc("POST /api/admin/device-token/feeders/test", s.requireAdmin(s.handleTestFeeder))
+	s.mux.HandleFunc("POST /api/admin/device-token/default-feeder", s.requireAdmin(s.handleSetDefaultFeeder))
+	s.mux.HandleFunc("DELETE /api/admin/device-token/feeders/{name}", s.requireAdmin(s.handleDeleteFeeder))
+
+	// Compatible aliases matching workbuddy2api-hub feeder conventions.
+	s.mux.HandleFunc("GET /settings/device-token", s.requireAdminOrAPIKey(s.handleGetDeviceToken))
+	s.mux.HandleFunc("PUT /settings/device-token", s.requireAdminOrAPIKey(s.handlePutDeviceToken))
+	s.mux.HandleFunc("PUT /settings/device-token/accounts/{uid}", s.requireAdminOrAPIKey(s.handlePutAccountDeviceToken))
+	s.mux.HandleFunc("DELETE /settings/device-token", s.requireAdminOrAPIKey(s.handleDeleteDeviceToken))
+	s.mux.HandleFunc("DELETE /settings/device-token/accounts/{uid}", s.requireAdminOrAPIKey(s.handleDeleteAccountDeviceToken))
 
 	if s.webFS != nil {
 		fileServer := http.FileServer(http.FS(s.webFS))
@@ -363,6 +383,20 @@ func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func (s *Server) requireAdminOrAPIKey(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.validSession(r) {
+			next(w, r)
+			return
+		}
+		if _, ok := s.authAPIKey(r); ok {
+			next(w, r)
+			return
+		}
+		writeJSONError(w, http.StatusUnauthorized, "unauthorized", "需要管理员登录或有效 API Key")
+	}
+}
+
 func (s *Server) EnableRequestLogPersistence(path string) {
 	p := strings.TrimSpace(path)
 	if p == "" {
@@ -404,10 +438,11 @@ func (s *Server) recordRequest(entry RequestLog) {
 		entry.Time = time.Now().Unix()
 	}
 	s.logMu.Lock()
-	s.logs = append([]RequestLog{entry}, s.logs...)
-	if len(s.logs) > maxRequestLogs {
-		s.logs = s.logs[:maxRequestLogs]
+	if len(s.logs) < maxRequestLogs {
+		s.logs = append(s.logs, RequestLog{})
 	}
+	copy(s.logs[1:], s.logs[:len(s.logs)-1])
+	s.logs[0] = entry
 	s.persistRequestsLocked()
 	s.logMu.Unlock()
 }

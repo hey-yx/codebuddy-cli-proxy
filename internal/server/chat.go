@@ -112,8 +112,15 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		// Ensure token has >120s left before calling upstream.
 		if acc.ExpiresAt > 0 && acc.ExpiresAt <= time.Now().Unix()+120 && acc.RefreshToken != "" && !refreshed[acc.UID] {
 			refreshed[acc.UID] = true
-			if updated, rErr := s.pool.Refresh(r.Context(), acc.UID, true); rErr == nil {
+			updated, rErr := s.pool.Refresh(r.Context(), acc.UID, true)
+			if rErr == nil {
 				acc = updated
+			} else if errors.Is(rErr, store.ErrMissingDeviceToken) {
+				release()
+				tried[acc.UID] = true
+				lastErr = rErr.Error()
+				lastStatus = http.StatusServiceUnavailable
+				continue
 			}
 		}
 
@@ -122,8 +129,12 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			release()
 			tried[acc.UID] = true
 			lastErr = err.Error()
-			lastStatus = http.StatusBadGateway
-			s.pool.NoteError(acc.UID, lastErr)
+			if errors.Is(err, store.ErrMissingDeviceToken) {
+				lastStatus = http.StatusServiceUnavailable
+			} else {
+				lastStatus = http.StatusBadGateway
+				s.pool.NoteError(acc.UID, lastErr)
+			}
 			continue
 		}
 
@@ -161,8 +172,12 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				release()
 				tried[acc.UID] = true
 				lastErr = err.Error()
-				lastStatus = http.StatusBadGateway
-				s.pool.NoteError(acc.UID, lastErr)
+				if errors.Is(err, store.ErrMissingDeviceToken) {
+					lastStatus = http.StatusServiceUnavailable
+				} else {
+					lastStatus = http.StatusBadGateway
+					s.pool.NoteError(acc.UID, lastErr)
+				}
 				continue
 			}
 		}
@@ -372,7 +387,11 @@ func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverr
 		return nil, msgID, err
 	}
 	url := protocol.UpstreamBase(acc.Realm, cnOverride) + protocol.ChatPath
-	devTok, _ := s.pool.ResolveDeviceToken(acc)
+	devTok, _, devPlat := s.pool.ResolveDeviceTokenWithPlatform(acc)
+	if devTok == "" && strings.ToLower(strings.TrimSpace(acc.Realm)) != "intl" {
+		return nil, msgID, store.ErrMissingDeviceToken
+	}
+	effPlat, effOS := protocol.AlignPlatformForDeviceToken(acc.ClientPlatform, acc.OS, devPlat, devTok != "")
 	hdr := protocol.BuildChatHeaders(protocol.ChatHeaderParams{
 		Realm:          acc.Realm,
 		Domain:         acc.Domain,
@@ -380,9 +399,9 @@ func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverr
 		AccessToken:    acc.AccessToken,
 		EnterpriseID:   acc.EnterpriseID,
 		ClientVersion:  acc.ClientVersion,
-		ClientPlatform: acc.ClientPlatform,
+		ClientPlatform: effPlat,
 		ClientProduct:  acc.ClientProduct,
-		OS:             acc.OS,
+		OS:             effOS,
 		Arch:           acc.Arch,
 		NodeVersion:    s.pool.NodeVersion(),
 		DeviceToken:    devTok,

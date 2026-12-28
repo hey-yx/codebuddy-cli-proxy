@@ -8,3 +8,4 @@ codebuddy-cli-proxy
 .DS_Store
 turing-token/
 ops/turing-feeder/vendor/
+.sealos/

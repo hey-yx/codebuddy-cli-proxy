@@ -280,7 +280,7 @@ func ApplyTraceHeaders(h http.Header, withParent bool) {
 }
 
 // ApplyTuringHeaders follows official @tencent-ai/codebuddy-code@2.192.0 rules:
-// - Own per-account device token -> X-Device-Token
+// - Own per-account / live device token -> X-Device-Token
 // - Windows/macOS without token -> X-Device-Token-Error: -100005
 // - Linux (no official native binary in vendor/turing/) -> emit neither header.
 func ApplyTuringHeaders(h http.Header, clientPlatform, ownDeviceToken string) {
@@ -293,6 +293,31 @@ func ApplyTuringHeaders(h http.Header, clientPlatform, ownDeviceToken string) {
 	if plat == "windows" || plat == "macos" {
 		h.Set("X-Device-Token-Error", TuringClientFailure)
 	}
+}
+
+// AlignPlatformForDeviceToken keeps X-Client-Platform and x-stainless-os consistent
+// when a real Turing X-Device-Token is attached to an account originally stored as linux
+// (official CodeBuddy CLI ships native Turing SDK only on win32-x64 / darwin-*).
+func AlignPlatformForDeviceToken(clientPlatform, osName, tokenPlatform string, hasToken bool) (string, string) {
+	plat := NormalizePlatform(fallbackPlatformStr(clientPlatform, osName))
+	if !hasToken || plat != "linux" {
+		if strings.TrimSpace(osName) == "" {
+			return plat, plat
+		}
+		return plat, osName
+	}
+	target := NormalizePlatform(tokenPlatform)
+	if target != "windows" && target != "macos" {
+		target = "windows"
+	}
+	return target, target
+}
+
+func fallbackPlatformStr(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+	return b
 }
 
 func authUserAgent(prod, ver string) string {

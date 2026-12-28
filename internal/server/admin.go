@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -119,6 +120,8 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"cnChatUpstream":          cfg.CNChatUpstream,
 		"deviceTokenFile":         cfg.DeviceTokenFile,
 		"deviceTokenIntl":         cfg.DeviceTokenIntl,
+		"deviceTokenFeeders":      config.RedactedFeeders(cfg.DeviceTokenFeeders),
+		"defaultFeeder":           cfg.DefaultFeeder,
 		"deviceTokenStatus":       s.pool.DeviceTokenStatus(),
 		"panelPasswordDefault":    cfg.PanelPasswordDefault,
 		"accountsTotal":           len(views),
@@ -388,12 +391,77 @@ func (s *Server) handleClearHold(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request) {
-	logs := s.snapshotRequests()
-	if len(logs) > listRequestLimit {
-		logs = logs[:listRequestLimit]
+	q := r.URL.Query()
+	limit := listRequestLimit
+	if raw := strings.TrimSpace(q.Get("limit")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			if n > maxListRequestLimit {
+				n = maxListRequestLimit
+			}
+			limit = n
+		}
 	}
+	offset := 0
+	if raw := strings.TrimSpace(q.Get("offset")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
+			offset = n
+		}
+	} else if raw := strings.TrimSpace(q.Get("page")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 1 {
+			offset = (n - 1) * limit
+		}
+	}
+
+	statusFilter := strings.ToLower(strings.TrimSpace(q.Get("status")))
+	keyword := strings.ToLower(strings.TrimSpace(q.Get("q")))
+
+	all := s.snapshotRequests()
+	retained := len(all)
+
+	filtered := all
+	if statusFilter == "err" || statusFilter == "ok" || keyword != "" {
+		filtered = make([]RequestLog, 0, len(all))
+		for _, entry := range all {
+			isErr := entry.Status >= 400 || entry.Error != ""
+			if statusFilter == "err" && !isErr {
+				continue
+			}
+			if statusFilter == "ok" && isErr {
+				continue
+			}
+			if keyword != "" {
+				matched := strings.Contains(strings.ToLower(entry.Model), keyword) ||
+					strings.Contains(strings.ToLower(entry.AccountName), keyword) ||
+					strings.Contains(strings.ToLower(entry.UID), keyword) ||
+					strings.Contains(strings.ToLower(entry.Error), keyword)
+				if !matched {
+					continue
+				}
+			}
+			filtered = append(filtered, entry)
+		}
+	}
+
+	total := len(filtered)
+	var page []RequestLog
+	if offset < total {
+		end := offset + limit
+		if end > total {
+			end = total
+		}
+		page = filtered[offset:end]
+	} else {
+		page = []RequestLog{}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"requests": logs,
+		"requests": page,
+		"total":    total,
+		"retained": retained,
+		"maxLogs":  maxRequestLogs,
+		"limit":    limit,
+		"offset":   offset,
+		"hasMore":  offset+len(page) < total,
 	})
 }
 
@@ -599,7 +667,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		s.revokeOtherSessions(r)
 	}
 	var devStatus store.DeviceTokenStatus
-	if patch.DeviceTokenFile != nil || patch.DeviceTokenIntl != nil {
+	if patch.DeviceTokenFile != nil || patch.DeviceTokenIntl != nil || patch.DeviceTokenFeeders != nil || patch.DefaultFeeder != nil {
 		devStatus = s.pool.ReloadDeviceToken()
 	} else {
 		devStatus = s.pool.DeviceTokenStatus()
@@ -614,6 +682,8 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		"cnChatUpstream":          cfg.CNChatUpstream,
 		"deviceTokenFile":         cfg.DeviceTokenFile,
 		"deviceTokenIntl":         cfg.DeviceTokenIntl,
+		"deviceTokenFeeders":      config.RedactedFeeders(cfg.DeviceTokenFeeders),
+		"defaultFeeder":           cfg.DefaultFeeder,
 		"deviceTokenStatus":       devStatus,
 		"panelPasswordDefault":    cfg.PanelPasswordDefault,
 	})
@@ -624,5 +694,245 @@ func (s *Server) handleReloadDeviceToken(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":                true,
 		"deviceTokenStatus": st,
+	})
+}
+
+func (s *Server) handleGetDeviceToken(w http.ResponseWriter, r *http.Request) {
+	st := s.pool.DeviceTokenStatus()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                true,
+		"deviceTokenStatus": st,
+		"ready":             st.Ready,
+		"loaded":            st.Loaded,
+		"stale":             st.Stale,
+		"mode":              st.Mode,
+		"source":            st.Source,
+		"platform":          st.Platform,
+		"length":            st.Length,
+		"masked":            st.Masked,
+		"updatedAt":         st.UpdatedAt,
+		"expiresAt":         st.ExpiresAt,
+		"pushedAccounts":    st.PushedAccounts,
+		"ttlSeconds":        st.TTLSeconds,
+		"error":             st.Error,
+	})
+}
+
+func (s *Server) pushDeviceTokenFromReq(w http.ResponseWriter, r *http.Request, uid string) {
+	var body struct {
+		Token      string `json:"token"`
+		TTLSeconds *int   `json:"ttl_seconds"`
+		TTLCamel   *int   `json:"ttlSeconds"`
+		Platform   string `json:"platform"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 256<<10)).Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "请求体须为合法 JSON（上限 256KB）")
+		return
+	}
+	ttl := store.DeviceTokenDefaultTTLSeconds
+	if body.TTLSeconds != nil {
+		ttl = *body.TTLSeconds
+	} else if body.TTLCamel != nil {
+		ttl = *body.TTLCamel
+	}
+	st, err := s.pool.PushDeviceToken(uid, body.Token, ttl, body.Platform)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_device_token", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                true,
+		"deviceTokenStatus": st,
+		"ready":             st.Ready,
+		"mode":              st.Mode,
+		"source":            st.Source,
+		"length":            st.Length,
+		"pushedAccounts":    st.PushedAccounts,
+	})
+}
+
+func (s *Server) handlePutDeviceToken(w http.ResponseWriter, r *http.Request) {
+	s.pushDeviceTokenFromReq(w, r, "")
+}
+
+func (s *Server) handlePutAccountDeviceToken(w http.ResponseWriter, r *http.Request) {
+	uid := strings.TrimSpace(r.PathValue("uid"))
+	if uid == "" {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "缺少账号 UID")
+		return
+	}
+	s.pushDeviceTokenFromReq(w, r, uid)
+}
+
+func (s *Server) handleDeleteDeviceToken(w http.ResponseWriter, r *http.Request) {
+	clearAll := r.URL.Query().Get("all") == "1" || strings.EqualFold(r.URL.Query().Get("all"), "true")
+	st := s.pool.ClearDeviceToken("", clearAll)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                true,
+		"deviceTokenStatus": st,
+	})
+}
+
+func (s *Server) handleDeleteAccountDeviceToken(w http.ResponseWriter, r *http.Request) {
+	uid := strings.TrimSpace(r.PathValue("uid"))
+	if uid == "" {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "缺少账号 UID")
+		return
+	}
+	st := s.pool.ClearDeviceToken(uid, false)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                true,
+		"deviceTokenStatus": st,
+	})
+}
+
+func (s *Server) handleListFeeders(w http.ResponseWriter, r *http.Request) {
+	cfg := s.cfg.Snapshot()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                true,
+		"deviceTokenFeeders": config.RedactedFeeders(cfg.DeviceTokenFeeders),
+		"defaultFeeder":     cfg.DefaultFeeder,
+		"deviceTokenStatus": s.pool.DeviceTokenStatus(),
+	})
+}
+
+func (s *Server) handleUpsertFeeder(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name        string   `json:"name"`
+		URL         string   `json:"url"`
+		APIKey      string   `json:"apiKey"`
+		ClearAPIKey bool     `json:"clearApiKey"`
+		Path        string   `json:"path"`
+		UIDs        []string `json:"uids"`
+		UIDPrefixes []string `json:"uidPrefixes"`
+		Enabled     *bool    `json:"enabled"`
+		SetDefault  bool     `json:"setDefault"`
+		Test        bool     `json:"test"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "请求体须为合法 JSON")
+		return
+	}
+	spec := config.DeviceTokenFeeder{
+		Name:        body.Name,
+		URL:         body.URL,
+		APIKey:      body.APIKey,
+		Path:        body.Path,
+		UIDs:        body.UIDs,
+		UIDPrefixes: body.UIDPrefixes,
+		Enabled:     body.Enabled,
+	}
+	cfg, err := s.cfg.UpsertDeviceTokenFeeder(spec, body.ClearAPIKey, body.SetDefault)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_feeder", err.Error())
+		return
+	}
+	var testStatus *store.FeederTokenStatus
+	if body.Test {
+		for _, f := range cfg.DeviceTokenFeeders {
+			if f.Name == strings.TrimSpace(body.Name) {
+				ts := s.pool.TestFeeder(f)
+				testStatus = &ts
+				break
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                 true,
+		"deviceTokenFeeders": config.RedactedFeeders(cfg.DeviceTokenFeeders),
+		"defaultFeeder":      cfg.DefaultFeeder,
+		"deviceTokenStatus":  s.pool.DeviceTokenStatus(),
+		"testStatus":         testStatus,
+	})
+}
+
+func (s *Server) handleDeleteFeeder(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimSpace(r.PathValue("name"))
+	cfg, err := s.cfg.DeleteDeviceTokenFeeder(name)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                 true,
+		"deviceTokenFeeders": config.RedactedFeeders(cfg.DeviceTokenFeeders),
+		"defaultFeeder":      cfg.DefaultFeeder,
+		"deviceTokenStatus":  s.pool.DeviceTokenStatus(),
+	})
+}
+
+func (s *Server) handleSetDefaultFeeder(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+		return
+	}
+	cfg, err := s.cfg.SetDefaultFeeder(body.Name)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_feeder", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                 true,
+		"deviceTokenFeeders": config.RedactedFeeders(cfg.DeviceTokenFeeders),
+		"defaultFeeder":      cfg.DefaultFeeder,
+		"deviceTokenStatus":  s.pool.DeviceTokenStatus(),
+	})
+}
+
+func (s *Server) handleTestFeeder(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name   string `json:"name"`
+		URL    string `json:"url"`
+		APIKey string `json:"apiKey"`
+		Path   string `json:"path"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 32<<10)).Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "请求格式错误")
+		return
+	}
+	var spec config.DeviceTokenFeeder
+	foundSaved := false
+	nm := strings.TrimSpace(body.Name)
+	if nm != "" {
+		cfg := s.cfg.Snapshot()
+		for _, f := range cfg.DeviceTokenFeeders {
+			if f.Name == nm {
+				spec = f
+				foundSaved = true
+				break
+			}
+		}
+	}
+	if strings.TrimSpace(body.URL) != "" || strings.TrimSpace(body.Path) != "" {
+		if foundSaved && strings.TrimSpace(body.APIKey) == "" {
+			body.APIKey = spec.APIKey
+		}
+		tmpName := nm
+		if tmpName == "" {
+			tmpName = "test"
+		}
+		validated, err := config.ValidateFeederSpec(config.DeviceTokenFeeder{
+			Name:   tmpName,
+			URL:    body.URL,
+			APIKey: body.APIKey,
+			Path:   body.Path,
+		})
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, "invalid_feeder", err.Error())
+			return
+		}
+		spec = validated
+	} else if !foundSaved {
+		writeJSONError(w, http.StatusNotFound, "not_found", "未找到该 feeder")
+		return
+	}
+	ts := s.pool.TestFeeder(spec)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                ts.Ready && ts.Error == "",
+		"status":            ts,
+		"deviceTokenStatus": s.pool.DeviceTokenStatus(),
 	})
 }

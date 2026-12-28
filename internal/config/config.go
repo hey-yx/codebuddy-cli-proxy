@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,20 +45,46 @@ type ProxySlot struct {
 	Enabled bool   `json:"enabled"`
 }
 
+// DeviceTokenFeeder points at one feeder source: either an HTTP endpoint
+// (recommended for remote containers, optional apiKey sent as Bearer and
+// X-Feeder-Key) or a local token file / directory path.
+type DeviceTokenFeeder struct {
+	Name        string   `json:"name"`
+	URL         string   `json:"url,omitempty"`
+	APIKey      string   `json:"apiKey,omitempty"`
+	Path        string   `json:"path,omitempty"`
+	UIDs        []string `json:"uids,omitempty"`
+	UIDPrefixes []string `json:"uidPrefixes,omitempty"`
+	Enabled     *bool    `json:"enabled,omitempty"`
+}
+
+// DeviceTokenFeederView is the redacted view returned by admin APIs (no raw apiKey).
+type DeviceTokenFeederView struct {
+	Name        string   `json:"name"`
+	URL         string   `json:"url,omitempty"`
+	HasAPIKey   bool     `json:"hasApiKey"`
+	Path        string   `json:"path,omitempty"`
+	UIDs        []string `json:"uids,omitempty"`
+	UIDPrefixes []string `json:"uidPrefixes,omitempty"`
+	Enabled     bool     `json:"enabled"`
+}
+
 type Config struct {
-	ListenAddr              string      `json:"listenAddr"`
-	DefaultRealm            string      `json:"defaultRealm"`
-	ScheduleMode            string      `json:"scheduleMode"`
-	SwitchCooldownSeconds   int         `json:"switchCooldownSeconds"`
-	PanelPasswordHash       string      `json:"panelPasswordHash"`
-	PanelPasswordDefault    bool        `json:"panelPasswordDefault"`
-	APIKeys                 []APIKey    `json:"apiKeys"`
-	ProxySlots              []ProxySlot `json:"proxySlots"`
-	MaxConcurrentPerAccount int         `json:"maxConcurrentPerAccount"`
-	RestrictionHoldSeconds  int         `json:"restrictionHoldSeconds"`
-	CNChatUpstream          string      `json:"cnChatUpstream,omitempty"`
-	DeviceTokenFile         string      `json:"deviceTokenFile,omitempty"`
-	DeviceTokenIntl         bool        `json:"deviceTokenIntl,omitempty"`
+	ListenAddr              string              `json:"listenAddr"`
+	DefaultRealm            string              `json:"defaultRealm"`
+	ScheduleMode            string              `json:"scheduleMode"`
+	SwitchCooldownSeconds   int                 `json:"switchCooldownSeconds"`
+	PanelPasswordHash       string              `json:"panelPasswordHash"`
+	PanelPasswordDefault    bool                `json:"panelPasswordDefault"`
+	APIKeys                 []APIKey            `json:"apiKeys"`
+	ProxySlots              []ProxySlot         `json:"proxySlots"`
+	MaxConcurrentPerAccount int                 `json:"maxConcurrentPerAccount"`
+	RestrictionHoldSeconds  int                 `json:"restrictionHoldSeconds"`
+	CNChatUpstream          string              `json:"cnChatUpstream,omitempty"`
+	DeviceTokenFile         string              `json:"deviceTokenFile,omitempty"`
+	DeviceTokenIntl         bool                `json:"deviceTokenIntl,omitempty"`
+	DeviceTokenFeeders      []DeviceTokenFeeder `json:"deviceTokenFeeders,omitempty"`
+	DefaultFeeder           string              `json:"defaultFeeder,omitempty"`
 }
 
 type Manager struct {
@@ -183,6 +210,7 @@ func normalizeConfig(cfg Config) Config {
 	}
 	cfg.CNChatUpstream = strings.TrimRight(strings.TrimSpace(cfg.CNChatUpstream), "/")
 	cfg.DeviceTokenFile = strings.TrimSpace(cfg.DeviceTokenFile)
+	cfg.DefaultFeeder = strings.TrimSpace(cfg.DefaultFeeder)
 	return cfg
 }
 
@@ -308,12 +336,35 @@ func derivePassword(salt []byte, password string) []byte {
 	return sum
 }
 
+func cloneFeeders(src []DeviceTokenFeeder) []DeviceTokenFeeder {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make([]DeviceTokenFeeder, len(src))
+	for i, f := range src {
+		cp := f
+		if len(f.UIDs) > 0 {
+			cp.UIDs = append([]string(nil), f.UIDs...)
+		}
+		if len(f.UIDPrefixes) > 0 {
+			cp.UIDPrefixes = append([]string(nil), f.UIDPrefixes...)
+		}
+		if f.Enabled != nil {
+			b := *f.Enabled
+			cp.Enabled = &b
+		}
+		out[i] = cp
+	}
+	return out
+}
+
 func (m *Manager) Snapshot() Config {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	cp := m.cfg
 	cp.APIKeys = append([]APIKey(nil), m.cfg.APIKeys...)
 	cp.ProxySlots = append([]ProxySlot(nil), m.cfg.ProxySlots...)
+	cp.DeviceTokenFeeders = cloneFeeders(m.cfg.DeviceTokenFeeders)
 	return cp
 }
 
@@ -525,15 +576,17 @@ func (m *Manager) DeleteProxySlot(id string) error {
 }
 
 type SettingsPatch struct {
-	DefaultRealm            *string `json:"defaultRealm,omitempty"`
-	ScheduleMode            *string `json:"scheduleMode,omitempty"`
-	SwitchCooldownSeconds   *int    `json:"switchCooldownSeconds,omitempty"`
-	MaxConcurrentPerAccount *int    `json:"maxConcurrentPerAccount,omitempty"`
-	RestrictionHoldSeconds  *int    `json:"restrictionHoldSeconds,omitempty"`
-	CNChatUpstream          *string `json:"cnChatUpstream,omitempty"`
-	DeviceTokenFile         *string `json:"deviceTokenFile,omitempty"`
-	DeviceTokenIntl         *bool   `json:"deviceTokenIntl,omitempty"`
-	NewPanelPassword        *string `json:"newPanelPassword,omitempty"`
+	DefaultRealm            *string              `json:"defaultRealm,omitempty"`
+	ScheduleMode            *string              `json:"scheduleMode,omitempty"`
+	SwitchCooldownSeconds   *int                 `json:"switchCooldownSeconds,omitempty"`
+	MaxConcurrentPerAccount *int                 `json:"maxConcurrentPerAccount,omitempty"`
+	RestrictionHoldSeconds  *int                 `json:"restrictionHoldSeconds,omitempty"`
+	CNChatUpstream          *string              `json:"cnChatUpstream,omitempty"`
+	DeviceTokenFile         *string              `json:"deviceTokenFile,omitempty"`
+	DeviceTokenIntl         *bool                `json:"deviceTokenIntl,omitempty"`
+	DeviceTokenFeeders      *[]DeviceTokenFeeder `json:"deviceTokenFeeders,omitempty"`
+	DefaultFeeder           *string              `json:"defaultFeeder,omitempty"`
+	NewPanelPassword        *string              `json:"newPanelPassword,omitempty"`
 }
 
 func (m *Manager) UpdateSettings(p SettingsPatch) (Config, error) {
@@ -597,6 +650,31 @@ func (m *Manager) UpdateSettings(p SettingsPatch) (Config, error) {
 	if p.DeviceTokenIntl != nil {
 		m.cfg.DeviceTokenIntl = *p.DeviceTokenIntl
 	}
+	if p.DeviceTokenFeeders != nil {
+		prevKeys := map[string]string{}
+		for _, old := range m.cfg.DeviceTokenFeeders {
+			prevKeys[old.Name] = old.APIKey
+		}
+		feeders := make([]DeviceTokenFeeder, 0, len(*p.DeviceTokenFeeders))
+		seen := map[string]bool{}
+		for _, f := range *p.DeviceTokenFeeders {
+			clean, err := validateAndNormalizeFeeder(f, prevKeys[strings.TrimSpace(f.Name)], false)
+			if err != nil {
+				m.cfg = prev
+				return Config{}, err
+			}
+			if seen[clean.Name] {
+				m.cfg = prev
+				return Config{}, fmt.Errorf("feeder 名称重复: %s", clean.Name)
+			}
+			seen[clean.Name] = true
+			feeders = append(feeders, clean)
+		}
+		m.cfg.DeviceTokenFeeders = feeders
+	}
+	if p.DefaultFeeder != nil {
+		m.cfg.DefaultFeeder = strings.TrimSpace(*p.DefaultFeeder)
+	}
 	if p.NewPanelPassword != nil {
 		pw := strings.TrimSpace(*p.NewPanelPassword)
 		if len(pw) < 8 {
@@ -617,5 +695,213 @@ func (m *Manager) UpdateSettings(p SettingsPatch) (Config, error) {
 	cp := m.cfg
 	cp.APIKeys = append([]APIKey(nil), m.cfg.APIKeys...)
 	cp.ProxySlots = append([]ProxySlot(nil), m.cfg.ProxySlots...)
+	cp.DeviceTokenFeeders = cloneFeeders(m.cfg.DeviceTokenFeeders)
+	return cp, nil
+}
+
+func validateAndNormalizeFeeder(f DeviceTokenFeeder, prevKey string, clearKey bool) (DeviceTokenFeeder, error) {
+	nm := strings.TrimSpace(f.Name)
+	rawURL := strings.TrimSpace(f.URL)
+	path := strings.TrimSpace(f.Path)
+	apiKey := strings.TrimSpace(f.APIKey)
+
+	if nm == "" || len(nm) > 64 {
+		return DeviceTokenFeeder{}, errors.New("feeder 名称长度须为 1..64")
+	}
+	for _, ch := range nm {
+		if !(ch == '.' || ch == '_' || ch == '-' || (ch >= '0' && ch <= '9') ||
+			(ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) {
+			return DeviceTokenFeeder{}, errors.New("feeder 名称仅允许字母、数字、点、下划线和短横线")
+		}
+	}
+	if rawURL == "" && path == "" {
+		return DeviceTokenFeeder{}, fmt.Errorf("feeder %s 至少须填写 HTTP 接口地址或本地文件路径", nm)
+	}
+	if rawURL != "" {
+		if len(rawURL) > 512 || strings.ContainsAny(rawURL, "\r\n\x00") {
+			return DeviceTokenFeeder{}, fmt.Errorf("feeder %s 的 HTTP 地址格式非法", nm)
+		}
+		parsed, err := url.Parse(rawURL)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			return DeviceTokenFeeder{}, fmt.Errorf("feeder %s 的 HTTP 地址须以 http:// 或 https:// 开头", nm)
+		}
+	}
+	if path != "" {
+		if !filepath.IsAbs(path) || len(path) > 512 || strings.ContainsAny(path, "\r\n\x00") {
+			return DeviceTokenFeeder{}, fmt.Errorf("feeder %s 的本地路径须为绝对路径", nm)
+		}
+	}
+	if len(apiKey) > 512 || strings.ContainsAny(apiKey, "\r\n\x00") {
+		return DeviceTokenFeeder{}, fmt.Errorf("feeder %s 的密钥格式非法", nm)
+	}
+	if clearKey {
+		apiKey = ""
+	} else if apiKey == "" {
+		apiKey = prevKey
+	}
+	enabled := true
+	if f.Enabled != nil {
+		enabled = *f.Enabled
+	}
+	clean := DeviceTokenFeeder{
+		Name:    nm,
+		URL:     rawURL,
+		APIKey:  apiKey,
+		Path:    path,
+		Enabled: &enabled,
+	}
+	seenUID := map[string]bool{}
+	for _, u := range f.UIDs {
+		u = strings.TrimSpace(u)
+		if u != "" && !seenUID[u] {
+			seenUID[u] = true
+			clean.UIDs = append(clean.UIDs, u)
+		}
+	}
+	seenPfx := map[string]bool{}
+	for _, pfx := range f.UIDPrefixes {
+		pfx = strings.TrimSpace(pfx)
+		if pfx != "" && !seenPfx[pfx] {
+			seenPfx[pfx] = true
+			clean.UIDPrefixes = append(clean.UIDPrefixes, pfx)
+		}
+	}
+	return clean, nil
+}
+
+// ValidateFeederSpec validates an ad-hoc feeder spec (for test-before-save).
+func ValidateFeederSpec(f DeviceTokenFeeder) (DeviceTokenFeeder, error) {
+	return validateAndNormalizeFeeder(f, "", false)
+}
+
+// RedactedFeeders returns feeder configs without raw API keys.
+func RedactedFeeders(src []DeviceTokenFeeder) []DeviceTokenFeederView {
+	out := make([]DeviceTokenFeederView, 0, len(src))
+	for _, f := range src {
+		en := true
+		if f.Enabled != nil {
+			en = *f.Enabled
+		}
+		out = append(out, DeviceTokenFeederView{
+			Name:        f.Name,
+			URL:         f.URL,
+			HasAPIKey:   strings.TrimSpace(f.APIKey) != "",
+			Path:        f.Path,
+			UIDs:        append([]string(nil), f.UIDs...),
+			UIDPrefixes: append([]string(nil), f.UIDPrefixes...),
+			Enabled:     en,
+		})
+	}
+	return out
+}
+
+// UpsertDeviceTokenFeeder adds or updates a single feeder atomically.
+// When clearKey is false and f.APIKey is empty, the existing key is preserved.
+func (m *Manager) UpsertDeviceTokenFeeder(f DeviceTokenFeeder, clearKey bool, setDefault bool) (Config, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	prev := m.cfg
+	prevFeeders := cloneFeeders(m.cfg.DeviceTokenFeeders)
+
+	idx := -1
+	prevKey := ""
+	nm := strings.TrimSpace(f.Name)
+	for i, old := range m.cfg.DeviceTokenFeeders {
+		if old.Name == nm {
+			idx = i
+			prevKey = old.APIKey
+			break
+		}
+	}
+	clean, err := validateAndNormalizeFeeder(f, prevKey, clearKey)
+	if err != nil {
+		return Config{}, err
+	}
+	if idx >= 0 {
+		m.cfg.DeviceTokenFeeders[idx] = clean
+	} else {
+		m.cfg.DeviceTokenFeeders = append(m.cfg.DeviceTokenFeeders, clean)
+	}
+	if setDefault {
+		m.cfg.DefaultFeeder = clean.Name
+	}
+	if err := m.saveLocked(); err != nil {
+		m.cfg = prev
+		m.cfg.DeviceTokenFeeders = prevFeeders
+		return Config{}, err
+	}
+	cp := m.cfg
+	cp.APIKeys = append([]APIKey(nil), m.cfg.APIKeys...)
+	cp.ProxySlots = append([]ProxySlot(nil), m.cfg.ProxySlots...)
+	cp.DeviceTokenFeeders = cloneFeeders(m.cfg.DeviceTokenFeeders)
+	return cp, nil
+}
+
+// DeleteDeviceTokenFeeder removes a feeder by name.
+func (m *Manager) DeleteDeviceTokenFeeder(name string) (Config, error) {
+	nm := strings.TrimSpace(name)
+	if nm == "" {
+		return Config{}, errors.New("缺少 feeder 名称")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	prev := m.cfg
+	prevFeeders := cloneFeeders(m.cfg.DeviceTokenFeeders)
+
+	next := make([]DeviceTokenFeeder, 0, len(m.cfg.DeviceTokenFeeders))
+	found := false
+	for _, f := range m.cfg.DeviceTokenFeeders {
+		if f.Name == nm {
+			found = true
+			continue
+		}
+		next = append(next, f)
+	}
+	if !found {
+		return Config{}, fmt.Errorf("未找到 feeder: %s", nm)
+	}
+	m.cfg.DeviceTokenFeeders = next
+	if m.cfg.DefaultFeeder == nm {
+		m.cfg.DefaultFeeder = ""
+	}
+	if err := m.saveLocked(); err != nil {
+		m.cfg = prev
+		m.cfg.DeviceTokenFeeders = prevFeeders
+		return Config{}, err
+	}
+	cp := m.cfg
+	cp.APIKeys = append([]APIKey(nil), m.cfg.APIKeys...)
+	cp.ProxySlots = append([]ProxySlot(nil), m.cfg.ProxySlots...)
+	cp.DeviceTokenFeeders = cloneFeeders(m.cfg.DeviceTokenFeeders)
+	return cp, nil
+}
+
+// SetDefaultFeeder updates defaultFeeder ("" clears it).
+func (m *Manager) SetDefaultFeeder(name string) (Config, error) {
+	nm := strings.TrimSpace(name)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if nm != "" {
+		found := false
+		for _, f := range m.cfg.DeviceTokenFeeders {
+			if f.Name == nm {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return Config{}, fmt.Errorf("未找到 feeder: %s", nm)
+		}
+	}
+	prev := m.cfg
+	m.cfg.DefaultFeeder = nm
+	if err := m.saveLocked(); err != nil {
+		m.cfg = prev
+		return Config{}, err
+	}
+	cp := m.cfg
+	cp.APIKeys = append([]APIKey(nil), m.cfg.APIKeys...)
+	cp.ProxySlots = append([]ProxySlot(nil), m.cfg.ProxySlots...)
+	cp.DeviceTokenFeeders = cloneFeeders(m.cfg.DeviceTokenFeeders)
 	return cp, nil
 }

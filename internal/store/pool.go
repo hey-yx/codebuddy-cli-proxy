@@ -567,6 +567,9 @@ func (p *Pool) Import(accounts []*Account) (added, updated int, err error) {
 			if incoming.ProxyURL == "" {
 				incoming.ProxyURL = prev.ProxyURL
 			}
+			if incoming.Priority == 0 && prev.Priority != 0 {
+				incoming.Priority = prev.Priority
+			}
 			if incoming.Note == "" {
 				incoming.Note = prev.Note
 			}
@@ -635,9 +638,15 @@ type AccountPatch struct {
 	Enabled   *bool   `json:"enabled,omitempty"`
 	ProxySlot *string `json:"proxySlot,omitempty"`
 	ProxyURL  *string `json:"proxyUrl,omitempty"`
+	Priority  *int    `json:"priority,omitempty"`
 	Note      *string `json:"note,omitempty"`
 	Unban     *bool   `json:"unban,omitempty"`
 }
+
+const (
+	MinAccountPriority = -100
+	MaxAccountPriority = 100
+)
 
 func (p *Pool) Update(uid string, patch AccountPatch) (*Account, error) {
 	p.mu.Lock()
@@ -663,6 +672,13 @@ func (p *Pool) Update(uid string, patch AccountPatch) (*Account, error) {
 	}
 	if patch.ProxyURL != nil {
 		a.ProxyURL = strings.TrimSpace(*patch.ProxyURL)
+	}
+	if patch.Priority != nil {
+		n := *patch.Priority
+		if n < MinAccountPriority || n > MaxAccountPriority {
+			return nil, fmt.Errorf("优先级范围 %d..%d", MinAccountPriority, MaxAccountPriority)
+		}
+		a.Priority = n
 	}
 	if patch.Note != nil {
 		n := strings.TrimSpace(*patch.Note)
@@ -706,6 +722,7 @@ func (p *Pool) Delete(uid string) error {
 		rt.mu.Unlock()
 	}
 	_ = os.Remove(p.accountFile(uid))
+	p.removePushedToken(uid)
 	return nil
 }
 
@@ -759,6 +776,7 @@ func (p *Pool) DeleteByStatuses(statuses []string) []string {
 	}
 	for _, uid := range removed {
 		_ = os.Remove(p.accountFile(uid))
+		p.removePushedToken(uid)
 	}
 	return removed
 }
@@ -805,10 +823,48 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 			uids = append(uids, uid)
 		}
 	}
-	sort.Strings(uids)
+	sort.Slice(uids, func(i, j int) bool {
+		pi := p.accounts[uids[i]].Priority
+		pj := p.accounts[uids[j]].Priority
+		if pi != pj {
+			return pi > pj
+		}
+		return uids[i] < uids[j]
+	})
 	if len(uids) == 0 {
 		p.mu.Unlock()
 		return nil, nil, ErrNoAccount
+	}
+
+	canPick := func(uid string) bool {
+		if exclude[uid] {
+			return false
+		}
+		a := p.accounts[uid]
+		if a == nil || !a.Enabled || a.Banned || a.RefreshRevoked || a.AccessToken == "" {
+			return false
+		}
+		rt := p.runtime[uid]
+		if rt == nil {
+			return true
+		}
+		rt.mu.Lock()
+		ok := rt.balanceUntil <= now && (model == "" || rt.modelCooldowns[model] <= now) && rt.inflight < maxConc
+		rt.mu.Unlock()
+		return ok
+	}
+
+	hasHigherReady := func(pri int) bool {
+		for _, uid := range uids {
+			a := p.accounts[uid]
+			if a == nil || a.Priority <= pri {
+				break
+			}
+			if canPick(uid) {
+				return true
+			}
+		}
+		return false
 	}
 
 	tryAcquire := func(uid string) (*Account, func()) {
@@ -858,25 +914,50 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 		return &cp, release
 	}
 
+	// pickByPriority selects from the highest priority tier that has an available
+	// account, rotating fairly with p.cursor within that tier.
+	pickByPriority := func() (*Account, func()) {
+		for i := 0; i < len(uids); {
+			pri := p.accounts[uids[i]].Priority
+			j := i + 1
+			for j < len(uids) && p.accounts[uids[j]].Priority == pri {
+				j++
+			}
+			tier := uids[i:j]
+			start := p.cursor % len(tier)
+			for off := 0; off < len(tier); off++ {
+				idx := (start + off) % len(tier)
+				if acc, rel := tryAcquire(tier[idx]); acc != nil {
+					p.cursor = (idx + 1) % len(tier)
+					return acc, rel
+				}
+			}
+			i = j
+		}
+		return nil, nil
+	}
+
 	// Single-active mode (recommended without proxy IPs): keep all traffic on one active
 	// account per realm and enforce a cooldown before rotating to a different account.
 	if singleActive {
 		prevActive := p.activeUID[r]
 		if prevActive != "" {
-			if acc, rel := tryAcquire(prevActive); acc != nil {
-				p.mu.Unlock()
-				return acc, rel, nil
-			}
-			// If the active account is simply busy (not excluded/banned/disabled/empty),
-			// do not fan out to a second account on the same exit IP.
-			if a := p.accounts[prevActive]; a != nil && !exclude[prevActive] && a.Enabled && !a.Banned && !a.RefreshRevoked && a.AccessToken != "" {
-				if rt := p.runtime[prevActive]; rt != nil {
-					rt.mu.Lock()
-					busyOnly := rt.balanceUntil <= now && (model == "" || rt.modelCooldowns[model] <= now) && rt.inflight >= maxConc
-					rt.mu.Unlock()
-					if busyOnly {
-						p.mu.Unlock()
-						return nil, nil, ErrNoAccount
+			if prevAcc := p.accounts[prevActive]; prevAcc != nil && !hasHigherReady(prevAcc.Priority) {
+				if acc, rel := tryAcquire(prevActive); acc != nil {
+					p.mu.Unlock()
+					return acc, rel, nil
+				}
+				// If the active account is simply busy (not excluded/banned/disabled/empty),
+				// do not fan out to a second account on the same exit IP.
+				if !exclude[prevActive] && prevAcc.Enabled && !prevAcc.Banned && !prevAcc.RefreshRevoked && prevAcc.AccessToken != "" {
+					if rt := p.runtime[prevActive]; rt != nil {
+						rt.mu.Lock()
+						busyOnly := rt.balanceUntil <= now && (model == "" || rt.modelCooldowns[model] <= now) && rt.inflight >= maxConc
+						rt.mu.Unlock()
+						if busyOnly {
+							p.mu.Unlock()
+							return nil, nil, ErrNoAccount
+						}
 					}
 				}
 			}
@@ -888,49 +969,40 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 				}
 			}
 		}
-		start := p.cursor % len(uids)
-		for off := 0; off < len(uids); off++ {
-			idx := (start + off) % len(uids)
-			uid := uids[idx]
-			if acc, rel := tryAcquire(uid); acc != nil {
-				p.cursor = (idx + 1) % len(uids)
-				if prevActive != uid {
-					p.activeUID[r] = uid
-					p.lastSwitchAt[r] = now
-				}
-				p.mu.Unlock()
-				return acc, rel, nil
+		if acc, rel := pickByPriority(); acc != nil {
+			if prevActive != acc.UID {
+				p.activeUID[r] = acc.UID
+				p.lastSwitchAt[r] = now
 			}
+			p.mu.Unlock()
+			return acc, rel, nil
 		}
 		p.mu.Unlock()
 		return nil, nil, ErrNoAccount
 	}
 
-	// Prefer sticky session account to maximize upstream prefix cache hits.
+	// Prefer sticky session account to maximize upstream prefix cache hits,
+	// unless a strictly higher-priority account is now ready.
 	if sk := strings.TrimSpace(sessionKey); sk != "" {
 		if affUID := p.affinity[r+"|"+sk]; affUID != "" {
-			if acc, rel := tryAcquire(affUID); acc != nil {
-				p.mu.Unlock()
-				return acc, rel, nil
+			if affAcc := p.accounts[affUID]; affAcc != nil && !hasHigherReady(affAcc.Priority) {
+				if acc, rel := tryAcquire(affUID); acc != nil {
+					p.mu.Unlock()
+					return acc, rel, nil
+				}
 			}
 		}
 	}
 
-	start := p.cursor % len(uids)
-	for off := 0; off < len(uids); off++ {
-		idx := (start + off) % len(uids)
-		uid := uids[idx]
-		if acc, rel := tryAcquire(uid); acc != nil {
-			p.cursor = (idx + 1) % len(uids)
-			if sk := strings.TrimSpace(sessionKey); sk != "" {
-				p.affinity[r+"|"+sk] = uid
-				if len(p.affinity) > 2048 {
-					clear(p.affinity)
-				}
+	if acc, rel := pickByPriority(); acc != nil {
+		if sk := strings.TrimSpace(sessionKey); sk != "" {
+			p.affinity[r+"|"+sk] = acc.UID
+			if len(p.affinity) > 2048 {
+				clear(p.affinity)
 			}
-			p.mu.Unlock()
-			return acc, rel, nil
 		}
+		p.mu.Unlock()
+		return acc, rel, nil
 	}
 	p.mu.Unlock()
 	return nil, nil, ErrNoAccount
@@ -1101,7 +1173,11 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 	}
 
 	cfg := p.cfg.Snapshot()
-	devTok, _ := p.ResolveDeviceToken(a)
+	devTok, _, devPlat := p.ResolveDeviceTokenWithPlatform(a)
+	if devTok == "" && strings.ToLower(strings.TrimSpace(a.Realm)) != "intl" {
+		return nil, ErrMissingDeviceToken
+	}
+	effPlat, effOS := protocol.AlignPlatformForDeviceToken(a.ClientPlatform, a.OS, devPlat, devTok != "")
 	url := protocol.RefreshBase(a.Realm, a.Domain, cfg.CNChatUpstream) + protocol.RefreshPath
 	hdr := protocol.BuildRefreshHeaders(protocol.RefreshHeaderParams{
 		Realm:             a.Realm,
@@ -1110,9 +1186,9 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 		RefreshToken:      a.RefreshToken,
 		EnterpriseID:      a.EnterpriseID,
 		ClientVersion:     a.ClientVersion,
-		ClientPlatform:    a.ClientPlatform,
+		ClientPlatform:    effPlat,
 		ClientProduct:     a.ClientProduct,
-		OS:                a.OS,
+		OS:                effOS,
 		AuthRefreshSource: a.AuthRefreshSource,
 		DeviceToken:       devTok,
 	})
@@ -1340,6 +1416,9 @@ func (p *Pool) Views() []AccountView {
 		if list[i].Realm != list[j].Realm {
 			return list[i].Realm < list[j].Realm
 		}
+		if list[i].Priority != list[j].Priority {
+			return list[i].Priority > list[j].Priority
+		}
 		return list[i].UID < list[j].UID
 	})
 
@@ -1379,17 +1458,16 @@ func (p *Pool) Views() []AccountView {
 			status = "expired"
 		}
 
-		devTok, devTokSrc := p.ResolveDeviceToken(a)
+		devTok, devTokSrc, devPlat := p.ResolveDeviceTokenWithPlatform(a)
+		effPlat, effOS := protocol.AlignPlatformForDeviceToken(a.ClientPlatform, a.OS, devPlat, devTok != "")
 		turingMode := "linux_none"
-		switch devTokSrc {
-		case "file_token":
-			turingMode = "file_token"
-		case "own_token":
-			turingMode = "own_token"
-		default:
-			if a.ClientPlatform == "windows" || a.ClientPlatform == "macos" {
-				turingMode = "error_100005"
-			}
+		switch {
+		case devTokSrc == "pushed_account" || devTokSrc == "file_token" || devTokSrc == "pushed_global" || devTokSrc == "own_token" || strings.HasPrefix(devTokSrc, "feeder:"):
+			turingMode = devTokSrc
+		case strings.ToLower(strings.TrimSpace(a.Realm)) != "intl":
+			turingMode = "blocked_no_token"
+		case a.ClientPlatform == "windows" || a.ClientPlatform == "macos":
+			turingMode = "error_100005"
 		}
 
 		preview := protocol.PreviewHeaders(protocol.ChatHeaderParams{
@@ -1399,9 +1477,9 @@ func (p *Pool) Views() []AccountView {
 			AccessToken:    a.AccessToken,
 			EnterpriseID:   a.EnterpriseID,
 			ClientVersion:  a.ClientVersion,
-			ClientPlatform: a.ClientPlatform,
+			ClientPlatform: effPlat,
 			ClientProduct:  a.ClientProduct,
-			OS:             a.OS,
+			OS:             effOS,
 			Arch:           a.Arch,
 			NodeVersion:    p.NodeVersion(),
 			DeviceToken:    devTok,
@@ -1429,6 +1507,7 @@ func (p *Pool) Views() []AccountView {
 			ProxySlot:         a.ProxySlot,
 			ProxyURL:          a.ProxyURL,
 			EffectiveProxy:    eff,
+			Priority:          a.Priority,
 			Enabled:           a.Enabled,
 			Banned:            a.Banned,
 			BannedAt:          a.BannedAt,

@@ -1,6 +1,16 @@
 # codebuddy-cli-proxy
 
-零第三方依赖、纯 Go 单二进制的 **CodeBuddy CLI `2.192.0` 纯净反代网关**，内置基于 **UISpecs (`Umami`)** 设计的轻量 Web 控制台。
+零第三方依赖、纯 Go 单二进制的 **CodeBuddy CLI `2.192.0` 纯净反代网关**，内置轻量 Web 控制台（支持账号额度进度条、组件化自定义下拉框与亮/暗双色主题）。
+
+## 界面预览
+
+> 以下截图使用本地模拟数据生成，不含真实账号或凭证信息。
+
+### 账号队列
+![账号队列](docs/screenshots/accounts.png)
+
+### 实时请求
+![实时请求](docs/screenshots/requests.png)
 
 ## 核心特点
 
