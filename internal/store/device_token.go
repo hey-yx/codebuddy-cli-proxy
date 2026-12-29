@@ -21,6 +21,7 @@ import (
 const (
 	DeviceTokenCacheTTL          = 5 * time.Second
 	DeviceTokenHTTPCacheTTL      = 180 * time.Second
+	DeviceTokenHTTPErrorCacheTTL = 5 * time.Second
 	DeviceTokenHTTPTimeout       = 45 * time.Second
 	DeviceTokenMaxBytes          = 131072
 	DeviceTokenFileReadLimit     = DeviceTokenMaxBytes + 64
@@ -364,8 +365,12 @@ func (c *deviceTokenCache) loadFeederForUID(ctx context.Context, f config.Device
 		cached, hasCached := c.httpEntries[key]
 		c.mu.Unlock()
 		cachedFresh := hasCached && cached.token != "" && cached.mtime > 0 && nowUnix-cached.mtime <= DeviceTokenStaleSeconds
-		if !force && hasCached && !cached.readAt.IsZero() && now.Sub(cached.readAt) < DeviceTokenHTTPCacheTTL {
-			if cached.token == "" || cachedFresh {
+		if !force && hasCached && !cached.readAt.IsZero() {
+			cacheTTL := DeviceTokenHTTPCacheTTL
+			if cached.token == "" {
+				cacheTTL = DeviceTokenHTTPErrorCacheTTL
+			}
+			if now.Sub(cached.readAt) < cacheTTL && (cached.token == "" || cachedFresh) {
 				return cached
 			}
 		}
@@ -408,6 +413,14 @@ func (c *deviceTokenCache) loadFeederForUID(ctx context.Context, f config.Device
 			} else {
 				entry.mtime = nowUnix
 			}
+		}
+		// Do not poison the shared HTTP cache when the caller canceled the request.
+		if err != nil && ctx != nil && ctx.Err() != nil {
+			if cachedFresh {
+				entry.token = cached.token
+				entry.mtime = cached.mtime
+			}
+			return entry
 		}
 		c.mu.Lock()
 		c.httpEntries[key] = entry

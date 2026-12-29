@@ -360,12 +360,17 @@ func TestDeviceTokenDirectAccountLinkSendsUIDCachesPerUIDAndMapsErrors(t *testin
 }
 
 func TestFeederContextCancelAbortsImmediately(t *testing.T) {
+	var attempts atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-time.After(5 * time.Second):
-			_, _ = w.Write([]byte(`{"ok":true,"token":"v3:slow-token"}`))
-		case <-r.Context().Done():
+		if attempts.Add(1) == 1 {
+			select {
+			case <-time.After(5 * time.Second):
+				_, _ = w.Write([]byte(`{"ok":true,"token":"v3:slow-token"}`))
+			case <-r.Context().Done():
+			}
+			return
 		}
+		_, _ = w.Write([]byte(`{"ok":true,"token":"v3:recovered-token"}`))
 	}))
 	defer srv.Close()
 
@@ -387,5 +392,11 @@ func TestFeederContextCancelAbortsImmediately(t *testing.T) {
 	}
 	if elapsed > time.Second {
 		t.Fatalf("expected prompt cancellation, took %v", elapsed)
+	}
+
+	// Cancellation must not poison the cache: the very next call retries immediately and succeeds.
+	tok2, src2, _ := pool.ResolveDeviceTokenWithPlatformContext(context.Background(), &Account{UID: "uid-slow", Realm: "cn"})
+	if tok2 != "v3:recovered-token" || src2 != "feeder:slow-fc" {
+		t.Fatalf("expected immediate retry after cancel, got tok=%q src=%q", tok2, src2)
 	}
 }
