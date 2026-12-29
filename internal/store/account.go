@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"codebuddy-cli-proxy/internal/config"
 	"codebuddy-cli-proxy/internal/protocol"
 )
 
@@ -33,7 +34,9 @@ type Account struct {
 	DeviceID          string         `json:"deviceId,omitempty"`
 	DeviceName        string         `json:"deviceName,omitempty"`
 	DeviceReportedFP  string         `json:"deviceReportedFp,omitempty"`
-	DeviceToken       string         `json:"deviceToken,omitempty"`
+	DeviceToken       string                    `json:"deviceToken,omitempty"`
+	TuringChannel     string                    `json:"turingChannel,omitempty"`
+	TuringFeeder      *config.DeviceTokenFeeder `json:"-"`
 	ClientVersion     string         `json:"clientVersion,omitempty"`
 	ClientPlatform    string         `json:"clientPlatform,omitempty"`
 	ClientProduct     string         `json:"clientProduct,omitempty"`
@@ -275,7 +278,8 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 		acctMap, _ := row["account"].(map[string]any)
 		dpMap, _ := row["deviceProfile"].(map[string]any)
 		clientMap, _ := row["client"].(map[string]any)
-		layers := []map[string]any{row, authMap, acctMap, dpMap, clientMap}
+		riskMap, _ := row["riskMeta"].(map[string]any)
+		layers := []map[string]any{row, authMap, acctMap, dpMap, clientMap, riskMap}
 
 		if prov := strings.ToLower(pickFromLayers(layers, "provider")); prov != "" {
 			switch prov {
@@ -367,6 +371,7 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 			DeviceID:          pickFromLayers(layers, "deviceId", "device_id"),
 			DeviceName:        pickFromLayers(layers, "deviceName", "device_name"),
 			DeviceToken:       pickFromLayers(layers, "deviceToken", "device_token"),
+			TuringChannel:     strings.TrimSpace(pickFromLayers(layers, "turingChannel", "turing_channel")),
 			ClientVersion:     cliVer,
 			ClientPlatform:    plat,
 			ClientProduct:     cliProd,
@@ -389,6 +394,45 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 					n = MaxAccountPriority
 				}
 				a.Priority = n
+			}
+		}
+		if rawFeeder := pickAnyFromLayers(layers, "turingFeeder", "deviceTokenFeeder"); rawFeeder != nil {
+			if fm, ok := rawFeeder.(map[string]any); ok {
+				fName := strings.TrimSpace(fmt.Sprint(fm["name"]))
+				if fName == "" || fName == "<nil>" {
+					fName = a.TuringChannel
+				}
+				fURL := strings.TrimSpace(fmt.Sprint(fm["url"]))
+				if fURL == "<nil>" {
+					fURL = ""
+				}
+				fKey := ""
+				for _, kk := range []string{"apiKey", "api_key"} {
+					if val, exists := fm[kk]; exists && val != nil {
+						s := strings.TrimSpace(fmt.Sprint(val))
+						if s != "" && s != "<nil>" {
+							fKey = s
+							break
+						}
+					}
+				}
+				enabled := true
+				if ev, exists := fm["enabled"]; exists {
+					if eb, ok := ev.(bool); ok {
+						enabled = eb
+					}
+				}
+				if fName != "" && fURL != "" {
+					a.TuringFeeder = &config.DeviceTokenFeeder{
+						Name:    fName,
+						URL:     fURL,
+						APIKey:  fKey,
+						Enabled: &enabled,
+					}
+					if a.TuringChannel == "" {
+						a.TuringChannel = fName
+					}
+				}
 			}
 		}
 		if len(a.Note) > 200 {

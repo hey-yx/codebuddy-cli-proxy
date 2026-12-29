@@ -22,7 +22,7 @@
   - **`rW` 白名单**：`X-Device-Id` / `X-Channel-Device-Id` / `X-Device-Name` 绝不出现在对话、刷新、计费接口上。
 - **强隔离与防连坐**：
   - 每个账号独立 `*http.Transport`（禁止跨号复用 TCP/TLS 连接），支持 HTTP/HTTPS 与内置 RFC 1928/1929 SOCKS5/SOCKS5h 代理槽（支持 `{uid}` 粘性占位符）。
-  - 单号默认并发上限 `1`，遇 `403 / 11140` 立即持久禁用并暂停同区域派发防连坐。
+  - 单号默认并发上限 `3`，遇 `403 / 11140` 立即持久禁用并暂停同区域派发防连坐。
   - 运行时 `0` 自动查积分（遇 `402 / 14018` 自动冷却切号）；控制台已移除批量查余额，单号手动查询非 CLI 计费接口强制二次确认（`confirmNonCLI: true`）并启用 `10 分钟`单号冷却。
   - 无损导入 `account-oauth-hub` 导出的 `clean`、`86json`、`workbuddy-accounts` JSON。
 - **零外部依赖**：仅依赖 Go 1.22 标准库，编译即单二进制，前端静态资源通过 `embed.FS` 内嵌。
@@ -34,6 +34,16 @@ go test ./...
 go build -o codebuddy-cli-proxy .
 ./codebuddy-cli-proxy --addr 127.0.0.1:8790 --data-dir ./data
 ```
+
+### 本地开发（前后端热更新）
+
+```bash
+./scripts/dev.sh
+```
+
+- 自动查找 `PATH` 或 `$(go env GOPATH)/bin/air` 中的 `air`，未安装时自动执行 `go install github.com/air-verse/air@latest`（不污染 `go.mod`）。
+- 修改 `.go` / `.mjs` 文件会自动重编并重启后端；前端通过 `--web-dir ./web` 直接从磁盘读取，改 `web/` 下文件刷新浏览器即可生效。
+- 支持通过 `DEV_ADDR`、`DEV_DATA_DIR` 覆盖监听地址与数据目录（默认 `127.0.0.1:8790` / `./data`）。
 
 - 控制台：`http://127.0.0.1:8790/`（首次默认密码 `admin`，启动日志打印自动生成的初始 API Key）
 - OpenAI API：`http://127.0.0.1:8790/v1`（支持 `GET /v1/models`、`POST /v1/chat/completions` 流式/非流式 + Tool Call + 推理内容）
@@ -47,6 +57,17 @@ go build -o codebuddy-cli-proxy .
 | `CCP_DATA_DIR` | 持久化目录（`config.json` + `accounts/`） | `./data` |
 | `CCP_PANEL_PASSWORD` | 覆盖控制台登录密码 | 首次 `admin` |
 | `CCP_CN_CHAT_UPSTREAM` | 覆盖国内版上游 base | `https://copilot.tencent.com` |
+| `CCP_UPDATE_REPO` | 覆盖检查更新的 GitHub 仓库（`owner/repo`） | `hey-yx/codebuddy-cli-proxy` |
+| `CCP_DISABLE_SELF_UPDATE` | 设为 `1` 时禁用原地一键更新 | `0` |
+| `GITHUB_TOKEN` | 可选，用于提高 GitHub Releases API 速率限制 | 空 |
+
+## 版本检查、更新与发版
+
+- 查看当前构建版本：`./codebuddy-cli-proxy --version`（或 `-v`）。
+- 控制台「配置与接入 → 关于」支持手动检查更新、可选每日自动检查（默认关闭）、选择更新网络代理（直连 / 系统代理 / 已有代理槽），也支持填入只读 **GitHub Token（Personal Access Token）**（用于共享 IP 触发匿名 API 60 次/小时限流时改用个人 5000 次/小时额度，无需勾选任何权限），并展示更新日志。
+- **单二进制部署**：发现新版本后可直接点击「立即更新」，自动完成 `SHA256SUMS.txt` 校验、安全解包、`--version` 预检、原子备份替换并原地重启。
+- **Docker / 只读目录部署**：会自动识别环境并禁用原地替换，改为展示 `docker compose pull && docker compose up -d` 升级命令。
+- **发布新版本**：推送形如 `v0.2.0` 的 Git 标签即可触发 GitHub Actions（`.github/workflows/release.yml`），自动测试、编译 6 平台二进制、生成 `SHA256SUMS.txt` 并发布 Release。
 
 ## 参考与致谢
 

@@ -93,9 +93,9 @@ func ValidateProxyURL(raw string) (*url.URL, error) {
 	}
 }
 
-// NewAccountClient builds an isolated http.Client with its own http.Transport
-// so two accounts never share a TCP/TLS connection even through the same exit.
-func NewAccountClient(proxyURL string, timeout time.Duration) (*http.Client, error) {
+// NewProxyTransport builds an isolated http.Transport supporting HTTP/HTTPS
+// and RFC 1928/1929 SOCKS5/SOCKS5h proxies without forcing DisableCompression.
+func NewProxyTransport(proxyURL string) (*http.Transport, error) {
 	u, err := ValidateProxyURL(proxyURL)
 	if err != nil {
 		return nil, err
@@ -104,7 +104,6 @@ func NewAccountClient(proxyURL string, timeout time.Duration) (*http.Client, err
 	tr := &http.Transport{
 		TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
 		ForceAttemptHTTP2:     false,
-		DisableCompression:    true,
 		MaxIdleConns:          4,
 		MaxIdleConnsPerHost:   2,
 		IdleConnTimeout:       60 * time.Second,
@@ -124,6 +123,17 @@ func NewAccountClient(proxyURL string, timeout time.Duration) (*http.Client, err
 	} else {
 		tr.DialContext = dialer.DialContext
 	}
+	return tr, nil
+}
+
+// NewAccountClient builds an isolated http.Client with its own http.Transport
+// so two accounts never share a TCP/TLS connection even through the same exit.
+func NewAccountClient(proxyURL string, timeout time.Duration) (*http.Client, error) {
+	tr, err := NewProxyTransport(proxyURL)
+	if err != nil {
+		return nil, err
+	}
+	tr.DisableCompression = true
 	return &http.Client{
 		Transport: tr,
 		Timeout:   timeout,

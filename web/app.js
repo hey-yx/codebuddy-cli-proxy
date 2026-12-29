@@ -28,6 +28,7 @@
       "common.testing": "测试中…",
       "common.copied": "已复制",
       "common.confirmTitle": "确认操作",
+      "common.moreActions": "更多操作",
 
       "status.all": "全部状态",
       "status.ready": "可用",
@@ -68,8 +69,13 @@
       "accounts.colActivity": "导入 / 活动",
       "accounts.colProfile": "画像",
       "accounts.colProxy": "出口代理",
-      "accounts.colPriority": "优先级",
+      "accounts.colPriority": "权重",
+      "accounts.priorityUpdated": "权重已更新：{val}",
+      "accounts.priorityInvalid": "权重需为 -100 到 100 的整数",
       "accounts.colCredits": "剩余积分",
+      "accounts.colTokens": "Token 用量",
+      "accounts.tokensReqs": "{n} 次",
+      "accounts.tokensTip": "输入 {in} · 输出 {out} · 缓存 {cache}% · 成功 {rate}%",
       "accounts.colEnabled": "启用",
       "accounts.importedPrefix": "导入",
       "accounts.reimportedPrefix": "重导",
@@ -101,6 +107,7 @@
 
       "stat.ready": "可用账号",
       "stat.readyHint": "在线可派发账号",
+      "stat.liveBusy": "进行中 {inflight} · 排队中 {queued}",
       "stat.credits": "剩余总积分",
       "stat.creditsHint": "跨账号可用余量汇总",
       "stat.creditsPoolHint": "总配额 {size} · 剩余 {pct}%",
@@ -118,7 +125,22 @@
       "requests.intervalAria": "自动刷新间隔",
       "requests.filterAria": "筛选结果",
       "requests.filterAll": "全部",
+      "requests.filterOk": "仅成功",
       "requests.filterErr": "仅异常",
+      "requests.searchPlaceholder": "搜索模型 / 账号 / 错误",
+      "requests.searchAria": "搜索请求日志",
+      "requests.pageSizeAria": "每页条数",
+      "requests.perPage50": "50 / 页",
+      "requests.perPage100": "100 / 页",
+      "requests.perPage200": "200 / 页",
+      "requests.perPage500": "500 / 页",
+      "requests.prevPage": "上一页",
+      "requests.nextPage": "下一页",
+      "requests.pagerTotal": "共 {total} 条",
+      "requests.pagerRange": "第 {start}–{end} / 共 {total} 条{note}",
+      "requests.pagerRetained": "（日志池共 {retained} 条）",
+      "requests.pagerCap": "（上限 {max} 条）",
+      "requests.queuedMs": "排队 {wait}",
       "requests.refreshAria": "刷新日志",
       "requests.clearBtn": "清空",
       "requests.colTime": "时间",
@@ -184,6 +206,7 @@
       "access.tabsAria": "配置分区",
 
       "tab.general": "策略与偏好",
+      "tab.feeders": "设备票据",
       "tab.access": "接入与密钥",
       "tab.proxies": "代理池",
       "tab.models": "模型目录",
@@ -200,9 +223,57 @@
       "about.refsTag": "定制化开发",
       "about.refUiRole": "UI 参考",
       "about.refUiDesc": "参考其无侧栏居中工作台、顶部工具胶囊与底部 Floating Dock 导航布局，并在此基础上适配本项目的双语与亮/暗主题控制台。",
-      "about.refCoreRole": "内核反代参考",
-      "about.refCoreDesc": "参考其核心反代运行与调度思路，随后完成纯 CLI 2.192.0 协议锁死、去除桌面端任务/打卡、图灵盾 Linux 画像与防连坐急停等定制化开发。",
-      "about.disclaimer": "本项目仅用于技术学习与个人代理网关场景，请合理使用并遵守上游服务条款。",
+
+      "update.title": "版本更新",
+      "update.badgeTitle": "发现新版本，点击查看",
+      "update.notChecked": "尚未检查更新",
+      "update.upToDate": "当前已是最新版本 v{ver}",
+      "update.available": "发现新版本 v{latest}（当前 v{current}）",
+      "update.lastChecked": "上次检查：{time}",
+      "update.neverChecked": "尚未执行检查",
+      "update.modeBinary": "单二进制",
+      "update.modeDocker": "Docker 容器",
+      "update.checkBtn": "检查更新",
+      "update.checkingBtn": "检查中…",
+      "update.installBtn": "立即更新",
+      "update.installingBtn": "更新中…",
+      "update.viewRelease": "查看发布页",
+      "update.notesTitle": "更新日志",
+      "update.copyCmdAria": "复制升级命令",
+      "update.autoCheckLabel": "每日自动检查更新",
+      "update.autoCheckHint": "开启后每 24 小时静默查询一次 GitHub 稳定版，不会自动安装",
+      "update.proxyLabel": "更新网络代理",
+      "update.proxyHint": "用于访问 GitHub Releases 检查与下载更新包",
+      "update.proxyDirect": "直连",
+      "update.proxySystem": "跟随系统代理",
+      "update.stageDownloading": "正在下载更新包…",
+      "update.stageVerifying": "正在校验 SHA-256…",
+      "update.stageInstalling": "正在解包并预检新版本…",
+      "update.stageRestarting": "更新已安装，正在重启服务…",
+      "update.stageReconnecting": "正在等待新版本上线…",
+      "update.reasonDocker": "当前运行在 Docker / 容器环境中，请通过重建/拉取镜像更新：",
+      "update.reasonReadonly": "当前可执行文件所在目录不可写，无法原地替换，请手动更新或使用容器升级：",
+      "update.reasonDisabled": "已通过环境变量 CCP_DISABLE_SELF_UPDATE 禁用原地自动更新。",
+      "update.reasonPlatform": "当前平台暂不支持一键原地更新，请前往发布页手动下载。",
+      "update.confirmTitle": "确认更新到 v{ver}？",
+      "update.confirmBody": "将从 GitHub Release 下载校验更新包，替换当前程序并自动重启服务（通常中断 1～3 秒）。账号与配置数据不会丢失。",
+      "update.toastFound": "发现新版本 v{ver}",
+      "update.toastUpToDate": "当前已是最新版本 v{ver}",
+      "update.toastUpdated": "已更新至 v{ver}",
+      "update.toastRestartTimeout": "服务重启等待超时，请稍后手动刷新页面",
+      "update.toastAutoOn": "已开启每日自动检查更新",
+      "update.toastAutoOff": "已关闭每日自动检查更新",
+      "update.toastProxySaved": "更新网络代理已保存",
+      "update.tokenLabel": "GitHub Token（可选）",
+      "update.tokenHint": "共享 IP 触发 GitHub 匿名限流（60 次/小时）时，填写自己的只读 Personal Access Token 即可改用个人额度（5000 次/小时，无需任何写权限）。",
+      "update.tokenPlaceholder": "ghp_... 或 github_pat_...（无需勾选权限）",
+      "update.tokenPlaceholderSaved": "已保存（留空不变，输入新值可覆盖）",
+      "update.tokenSavedBadge": "已配置",
+      "update.tokenEnvBadge": "环境变量",
+      "update.tokenClearBtn": "清除",
+      "update.tokenSavedToast": "GitHub Token 已保存",
+      "update.tokenClearedToast": "GitHub Token 已清除",
+      "update.tokenEmptyWarn": "请先输入 GitHub Token",
 
       "pref.title": "界面与刷新偏好",
       "pref.localTag": "本地保存",
@@ -224,12 +295,20 @@
       "policy.switchCoolHint": "异常触发切号后旧号静默时间",
       "policy.switchCoolTip": "单号独占模式下切换账号前的静默等待时间。避免同一 IP 秒级换号触发风控，直连建议保留 60～300 秒；设 0 表示不等待。",
       "policy.conc": "单号并发",
-      "policy.concHint": "范围 1..10，建议保持 1 降低风控",
-      "policy.concTip": "同一账号允许同时进行中的最大请求数。官方 CLI 默认串行对话，保持 1 最安全；调高容易触发限流或异常风控。",
+      "policy.concHint": "范围 1..10，默认 3，超额请求自动排队",
+      "policy.concTip": "同一账号允许同时进行中的最大请求数。默认 3（兼顾并发与稳定），超额并发会自动排队等待，不会立刻 503。",
+      "policy.queueWait": "排队超时 (秒)",
+      "policy.queueWaitHint": "范围 0..300，设 0 关闭排队",
+      "policy.queueWaitTip": "账号槽位已满时，新请求在本地 FIFO 队列等待的最长时间。超时或队列满返回 429 + Retry-After；设 0 表示不排队立即拒绝。",
+      "policy.queueMax": "最大排队数",
+      "policy.queueMaxHint": "范围 0..200，防并发堆积",
+      "policy.queueMaxTip": "同一区域最多允许同时排队的请求数。超出后直接返回 429，防止瞬时突发堆积过多请求；设 0 关闭排队。",
       "policy.hold": "连坐急停 (秒)",
       "policy.holdHint": "命中 11140 后全区域暂停派发",
       "policy.holdTip": "某个账号命中 11140 风控封禁后，立即禁用该号并暂停同区域（cn 或 intl）派发的时长。避免立刻换号硬撞引发连坐封号，建议 300 秒；设 0 则只禁用当前号不暂停整区。",
       "policy.deviceTokenFile": "设备 Token 文件 (X-Device-Token)",
+      "policy.deviceTokenTitle": "设备票据 (X-Device-Token)",
+      "policy.goFeeders": "前往配置",
       "policy.deviceTokenPlaceholder": "/turing-token/device-token.txt（留空关闭）",
       "policy.deviceTokenTip": "指向外部脚本每 3–4 分钟原子写入的单行纯文本文件或按号目录（≤ 128KB，如 /turing-token/device-token.txt），或通过 PUT /api/admin/device-token 远程推送。网关每 5 秒热读一次，仅对国内版 (CN CLI 109137) 生效，国际版默认关闭。已触发 12153 的账号需重新登录。",
       "policy.deviceTokenReload": "重新加载",
@@ -327,6 +406,21 @@
       "drawer.kvLastSuccessAt": "最近成功调用",
       "drawer.kvLastErrorAt": "最近报错",
       "drawer.kvCredits": "积分明细",
+      "drawer.usageTitle": "Token 用量",
+      "drawer.usage24h": "24h",
+      "drawer.usage7d": "7d",
+      "drawer.usageAll": "全部",
+      "drawer.usageTotalTokens": "总 Token",
+      "drawer.usageInputOutput": "输入 / 输出",
+      "drawer.usageCacheHit": "缓存命中",
+      "drawer.usageRequests": "请求数",
+      "drawer.usageLoading": "加载用量中…",
+      "drawer.usageEmpty": "当前时间范围暂无请求记录",
+      "drawer.usageLoadErr": "用量加载失败",
+      "drawer.usageAvgTtft": "首字 {ms}ms",
+      "drawer.usageReqSub": "成功 {rate}%",
+      "drawer.usageModelReqs": "{n} 次",
+      "drawer.usagePeak": "峰值 {val}",
       "drawer.kvCreditsRemain": "剩余",
       "drawer.kvCreditsUsed": "已用",
       "drawer.kvCreditsSize": "总额",
@@ -373,6 +467,109 @@
       "import.submit": "开始导入",
       "import.emptyErr": "请先粘贴或选择 JSON 文件",
       "import.done": "导入完成：新增 {added}，更新 {updated}",
+      "import.autoBound": "（已自动绑定 {n} 个取票源）",
+
+      "feeders.importBtn": "批量导入",
+      "feeders.importTitle": "批量导入取票源",
+      "feeders.importHint": "粘贴 account-oauth-hub「导出 Proxy 配置」的 JSON，同名自动更新并保留已有账号绑定。",
+      "feeders.importDropZone": "点击选择 JSON 文件，或直接拖拽到这里",
+      "feeders.importSubmit": "开始导入",
+      "feeders.importEmptyErr": "请先粘贴或选择取票源 JSON 配置",
+      "feeders.importDone": "导入完成：新增 {added}，更新 {updated}",
+      "feeders.title": "设备票据源",
+      "feeders.summaryDefault": "未配置 · 默认仅 CN 生效",
+      "feeders.summaryEmpty": "尚未配置取票源 · 点击右上角「添加取票源」开始对接",
+      "feeders.summaryConfigured": "已配置 {total} 个取票源（{ready} 个就绪）",
+      "feeders.summaryDefaultSuffix": " · 默认：{name}",
+      "feeders.summaryFallback": "当前使用 {src}：{masked}（{len}B）",
+      "feeders.summaryNotReady": "未就绪：{err}",
+      "feeders.checkAll": "全部检测",
+      "feeders.addBtn": "添加取票源",
+      "feeders.empty": "暂无取票源，点击右上角「添加取票源」。",
+      "feeders.emptyFiltered": "没有匹配的取票源，试试清空搜索或切换筛选条件。",
+      "feeders.searchPlaceholder": "搜索名称、地址或绑定账号",
+      "feeders.filterAria": "按状态筛选",
+      "feeders.filterAll": "全部",
+      "feeders.filterReady": "就绪",
+      "feeders.filterError": "异常",
+      "feeders.filterDisabled": "停用",
+      "feeders.showMore": "显示更多（剩余 {count} 条）",
+      "feeders.accountSearchPlaceholder": "搜索昵称、邮箱或 UID",
+      "feeders.accountNoMatch": "未找到匹配的账号",
+      "feeders.pickedCount": "已选 {n}",
+      "feeders.clearPicked": "清空",
+      "feeders.boundToOther": "已绑 {name}",
+      "feeders.sealosPre": "没有现成服务器？可用 ",
+      "feeders.sealosLink": "Sealos 云平台",
+      "feeders.sealosPost": " 部署取票容器（邀请注册领 10 元奖励金）。",
+      "feeders.guideTitle": "部署说明与常见问题",
+      "feeders.guideDeployTitle": "部署位置",
+      "feeders.guideDeployHtml": "任意可运行 <code>ops/turing-feeder</code> 或官方 SDK 的机器，无需与网关同机；开启 <code>FEEDER_HTTP_PORT</code> 与 <code>FEEDER_API_KEY</code> 后填 HTTP 地址即可。",
+      "feeders.guideMultiTitle": "单容器多路",
+      "feeders.guideMultiHtml": "设置 <code>WINE_PROFILES=1,2,3</code> 后可通过 <code>/token/1</code>、<code>/token/2</code> 等多路取票（<code>/tokens</code> 查列表）。",
+      "feeders.guideDiffTitle": "票据每次不同",
+      "feeders.guideDiffText": "官方 SDK 含动态时间戳与随机密文，内容不同 ≠ 设备指纹不同；网关每 60s 自动缓存拉取。",
+      "feeders.advancedTitle": "高级 / 备用方式",
+      "feeders.fallbackFile": "兜底本地文件或目录",
+      "feeders.enableIntl": "国际版也启用设备票据",
+      "feeders.pushCmdLabel": "反向推送命令",
+      "feeders.copyPushAria": "复制推送命令",
+      "feeders.pushCurlTemplate": "curl -X PUT {origin}/api/admin/device-token/accounts/账号UID -H \"Authorization: Bearer 你的API_Key\" -H \"Content-Type: application/json\" -d '{\"token\":\"v3:...\",\"ttl_seconds\":600}'",
+      "feeders.modeFileShort": "文件",
+      "feeders.hasKey": " · 已配密钥",
+      "feeders.noKey": " · 无密钥",
+      "feeders.statusPending": "待检测",
+      "feeders.statusDisabled": "已停用",
+      "feeders.bindAccounts": "绑定账号：{list}",
+      "feeders.bindPrefixes": "前缀：{list}",
+      "feeders.bindDefault": "默认承接未绑定账号",
+      "feeders.bindNone": "暂未绑定账号",
+      "feeders.defaultTag": "默认",
+      "feeders.listSep": "、",
+      "feeders.toggleAria": "切换 {name} 启用状态",
+      "feeders.noAccountsHint": "当前还没有导入账号，可先保存并设为默认取票源。",
+      "feeders.modalAddTitle": "添加取票源",
+      "feeders.modalEditTitle": "编辑取票源 · {name}",
+      "feeders.fieldName": "名称",
+      "feeders.namePlaceholder": "例如 aliyun-1",
+      "feeders.fieldMode": "取票方式",
+      "feeders.modeHttp": "HTTP 接口",
+      "feeders.modeFile": "本地文件",
+      "feeders.fieldUrl": "接口地址",
+      "feeders.urlHintHtml": "支持 <code>/token</code>、<code>/token/1</code>，自动缓存 60s",
+      "feeders.fieldApiKey": "取票密钥（可选）",
+      "feeders.apiKeyPlaceholder": "留空表示不启用密钥",
+      "feeders.apiKeySavedPlaceholder": "已保存密钥（留空表示不修改）",
+      "feeders.clearApiKey": "清除已保存密钥",
+      "feeders.fieldPath": "令牌文件路径",
+      "feeders.fieldBindAccounts": "绑定账号",
+      "feeders.fieldPrefixes": "UID 前缀匹配（可选）",
+      "feeders.prefixesPlaceholder": "逗号分隔，如 grp-a-, vip-",
+      "feeders.fieldSetDefault": "设为默认取票源",
+      "feeders.testConnBtn": "测试连接",
+      "feeders.saveAndTestBtn": "保存并检测",
+      "feeders.checkAllDone": "已完成全部检测",
+      "feeders.advancedSaved": "已保存备用设置",
+      "feeders.intlUpdated": "国际版开关已更新",
+      "feeders.testSuccess": "连接成功：{masked}（{len}B{lat}）",
+      "feeders.testFail": "连接失败：{err}",
+      "feeders.testNoToken": "未返回有效票据",
+      "feeders.errNoName": "请填写名称",
+      "feeders.errNoUrl": "请填写 HTTP 接口地址",
+      "feeders.errNoPath": "请填写本地文件绝对路径",
+      "feeders.savedAndOk": "已保存并连通：{name}",
+      "feeders.savedTestFail": "已保存，但检测失败：{err}",
+      "feeders.savedOnly": "已保存：{name}",
+      "feeders.rowTestOk": "{name} 连通正常",
+      "feeders.rowTestFail": "{name} 检测失败：{err}",
+      "feeders.unknownErr": "未知错误",
+      "feeders.setDefault": "设为默认",
+      "feeders.setDefaultDone": "已将 {name} 设为默认",
+      "feeders.deleteTitle": "删除取票源「{name}」？",
+      "feeders.deleteConfirm": "删除后绑定到它的账号将回退到默认取票源或无票据状态。",
+      "feeders.deleted": "已删除 {name}",
+      "feeders.enabledToast": "{name} 已启用",
+      "feeders.disabledToast": "{name} 已停用",
 
       "editProxy.title": "编辑代理槽",
       "editProxy.name": "备注名",
@@ -405,6 +602,7 @@
       "common.testing": "Testing…",
       "common.copied": "Copied",
       "common.confirmTitle": "Confirm Action",
+      "common.moreActions": "More actions",
 
       "status.all": "All statuses",
       "status.ready": "Ready",
@@ -451,8 +649,13 @@
       "accounts.colActivity": "Imported / Activity",
       "accounts.colProfile": "Profile",
       "accounts.colProxy": "Proxy Egress",
-      "accounts.colPriority": "Priority",
+      "accounts.colPriority": "Weight",
+      "accounts.priorityUpdated": "Weight updated: {val}",
+      "accounts.priorityInvalid": "Weight must be an integer from -100 to 100",
       "accounts.colCredits": "Credits",
+      "accounts.colTokens": "Tokens",
+      "accounts.tokensReqs": "{n} reqs",
+      "accounts.tokensTip": "In {in} · Out {out} · Cache {cache}% · OK {rate}%",
       "accounts.colEnabled": "Active",
       "accounts.importedPrefix": "Added",
       "accounts.reimportedPrefix": "Re-imp",
@@ -478,6 +681,7 @@
 
       "stat.ready": "Ready Accounts",
       "stat.readyHint": "Available for dispatch",
+      "stat.liveBusy": "{inflight} in flight · {queued} queued",
       "stat.credits": "Total Credits",
       "stat.creditsHint": "Remaining balance across pool",
       "stat.creditsPoolHint": "Total {size} · {pct}% left",
@@ -495,7 +699,22 @@
       "requests.intervalAria": "Auto-refresh interval",
       "requests.filterAria": "Filter results",
       "requests.filterAll": "All",
+      "requests.filterOk": "Success only",
       "requests.filterErr": "Errors only",
+      "requests.searchPlaceholder": "Search model / account / error",
+      "requests.searchAria": "Search request logs",
+      "requests.pageSizeAria": "Rows per page",
+      "requests.perPage50": "50 / page",
+      "requests.perPage100": "100 / page",
+      "requests.perPage200": "200 / page",
+      "requests.perPage500": "500 / page",
+      "requests.prevPage": "Prev",
+      "requests.nextPage": "Next",
+      "requests.pagerTotal": "{total} total",
+      "requests.pagerRange": "{start}–{end} of {total}{note}",
+      "requests.pagerRetained": " ({retained} retained)",
+      "requests.pagerCap": " (cap {max})",
+      "requests.queuedMs": "queued {wait}",
       "requests.refreshAria": "Refresh logs",
       "requests.clearBtn": "Clear",
       "requests.colTime": "Time",
@@ -561,6 +780,7 @@
       "access.tabsAria": "Settings sections",
 
       "tab.general": "Policy & Prefs",
+      "tab.feeders": "Feeders",
       "tab.access": "Access & Keys",
       "tab.proxies": "Proxies",
       "tab.models": "Models",
@@ -577,9 +797,57 @@
       "about.refsTag": "Customized",
       "about.refUiRole": "UI Reference",
       "about.refUiDesc": "Inspired by its sidebar-free centered workspace, top utility pills, and floating bottom dock, adapted with bilingual i18n and light/dark themes.",
-      "about.refCoreRole": "Core Proxy Reference",
-      "about.refCoreDesc": "Informed by its core reverse-proxy runtime and scheduling approach, customized with strict CLI 2.192.0 headers, no desktop tasks/check-ins, Linux Turing profile, and anti-cascade holds.",
-      "about.disclaimer": "For technical study and personal gateway use only. Please respect upstream terms of service.",
+
+      "update.title": "Updates",
+      "update.badgeTitle": "New version available — click to view",
+      "update.notChecked": "Not checked yet",
+      "update.upToDate": "Up to date (v{ver})",
+      "update.available": "Update available: v{latest} (current v{current})",
+      "update.lastChecked": "Last checked: {time}",
+      "update.neverChecked": "Never checked",
+      "update.modeBinary": "Binary",
+      "update.modeDocker": "Docker",
+      "update.checkBtn": "Check updates",
+      "update.checkingBtn": "Checking…",
+      "update.installBtn": "Update now",
+      "update.installingBtn": "Updating…",
+      "update.viewRelease": "Release page",
+      "update.notesTitle": "Release notes",
+      "update.copyCmdAria": "Copy upgrade command",
+      "update.autoCheckLabel": "Daily automatic check",
+      "update.autoCheckHint": "Silently checks GitHub stable releases every 24h; never auto-installs",
+      "update.proxyLabel": "Update network proxy",
+      "update.proxyHint": "Used when checking and downloading GitHub Releases",
+      "update.proxyDirect": "Direct",
+      "update.proxySystem": "System proxy",
+      "update.stageDownloading": "Downloading update package…",
+      "update.stageVerifying": "Verifying SHA-256 checksum…",
+      "update.stageInstalling": "Extracting and smoke-testing binary…",
+      "update.stageRestarting": "Update installed, restarting service…",
+      "update.stageReconnecting": "Waiting for the new version to come online…",
+      "update.reasonDocker": "Running inside Docker / container. Please upgrade by pulling or rebuilding the image:",
+      "update.reasonReadonly": "Binary directory is not writable. In-place self-update is disabled; upgrade manually:",
+      "update.reasonDisabled": "In-place self-update is disabled via CCP_DISABLE_SELF_UPDATE.",
+      "update.reasonPlatform": "One-click self-update is not supported on this platform. Download manually from Releases.",
+      "update.confirmTitle": "Update to v{ver}?",
+      "update.confirmBody": "The binary will be downloaded, SHA-256 verified, replaced, and restarted (~1–3s interruption). Accounts and settings are preserved.",
+      "update.toastFound": "New version available: v{ver}",
+      "update.toastUpToDate": "Already on the latest version (v{ver})",
+      "update.toastUpdated": "Updated to v{ver}",
+      "update.toastRestartTimeout": "Timed out waiting for restart. Please refresh the page shortly.",
+      "update.toastAutoOn": "Daily automatic update check enabled",
+      "update.toastAutoOff": "Daily automatic update check disabled",
+      "update.toastProxySaved": "Update proxy saved",
+      "update.tokenLabel": "GitHub Token (optional)",
+      "update.tokenHint": "If your shared IP hits GitHub's anonymous rate limit (60 req/hr), add a read-only Personal Access Token to use your own quota (5,000 req/hr, no write scopes needed).",
+      "update.tokenPlaceholder": "ghp_... or github_pat_... (no scopes needed)",
+      "update.tokenPlaceholderSaved": "Saved (enter a new token to replace)",
+      "update.tokenSavedBadge": "Configured",
+      "update.tokenEnvBadge": "Env",
+      "update.tokenClearBtn": "Clear",
+      "update.tokenSavedToast": "GitHub Token saved",
+      "update.tokenClearedToast": "GitHub Token cleared",
+      "update.tokenEmptyWarn": "Please enter a GitHub Token first",
 
       "pref.title": "Interface & Refresh",
       "pref.localTag": "Local",
@@ -601,12 +869,20 @@
       "policy.switchCoolHint": "Quiet window after failing over an account",
       "policy.switchCoolTip": "Quiet delay before switching accounts in Single Active mode. Prevents back-to-back account hopping from the same IP; 60–300s is recommended for direct connections.",
       "policy.conc": "Concurrency / Account",
-      "policy.concHint": "Range 1..10; keep at 1 to lower risk",
-      "policy.concTip": "Max concurrent in-flight requests per account. Official CLI runs serially, so keeping this at 1 is safest.",
+      "policy.concHint": "Range 1..10; default 3, bursts queue automatically",
+      "policy.concTip": "Max concurrent in-flight requests per account. Defaults to 3 to balance concurrency and stability; extra burst requests queue instead of failing with 503.",
+      "policy.queueWait": "Queue Wait (s)",
+      "policy.queueWaitHint": "Range 0..300; set 0 to disable queueing",
+      "policy.queueWaitTip": "Max seconds a request waits in the FIFO queue when slots are full. Timeouts or full queues return 429 with Retry-After; set 0 to reject immediately.",
+      "policy.queueMax": "Max Queue Size",
+      "policy.queueMaxHint": "Range 0..200; bounds burst backlog",
+      "policy.queueMaxTip": "Max queued requests per realm. Requests beyond this return 429 immediately; set 0 to disable queueing.",
       "policy.hold": "Risk Hold (s)",
       "policy.holdHint": "Global pause duration on 11140 hit",
       "policy.holdTip": "After an account hits 11140, disables that account and pauses dispatching for its realm (cn or intl) for this duration to prevent cascading bans. Set to 0 to only disable the offending account.",
       "policy.deviceTokenFile": "Device Token File (X-Device-Token)",
+      "policy.deviceTokenTitle": "Device Token (X-Device-Token)",
+      "policy.goFeeders": "Configure",
       "policy.deviceTokenPlaceholder": "/turing-token/device-token.txt (blank to disable)",
       "policy.deviceTokenTip": "Absolute path to a single-line plain-text token file or per-account directory (<= 128KB) atomically written every 3–4 min, or pushed via PUT /api/admin/device-token. Hot-reloaded every 5s, enabled for CN (CLI 109137) by default and disabled for Intl. Re-login revoked accounts after enabling.",
       "policy.deviceTokenReload": "Reload",
@@ -704,6 +980,21 @@
       "drawer.kvLastSuccessAt": "Last success",
       "drawer.kvLastErrorAt": "Last error",
       "drawer.kvCredits": "Credits detail",
+      "drawer.usageTitle": "Token usage",
+      "drawer.usage24h": "24h",
+      "drawer.usage7d": "7d",
+      "drawer.usageAll": "All",
+      "drawer.usageTotalTokens": "Total tokens",
+      "drawer.usageInputOutput": "In / Out",
+      "drawer.usageCacheHit": "Cache hit",
+      "drawer.usageRequests": "Requests",
+      "drawer.usageLoading": "Loading usage…",
+      "drawer.usageEmpty": "No requests in this range",
+      "drawer.usageLoadErr": "Failed to load usage",
+      "drawer.usageAvgTtft": "TTFT {ms}ms",
+      "drawer.usageReqSub": "{rate}% ok",
+      "drawer.usageModelReqs": "{n} reqs",
+      "drawer.usagePeak": "Peak {val}",
       "drawer.kvCreditsRemain": "Remain",
       "drawer.kvCreditsUsed": "Used",
       "drawer.kvCreditsSize": "Total",
@@ -750,19 +1041,704 @@
       "import.submit": "Import",
       "import.emptyErr": "Please paste or choose a JSON file first",
       "import.done": "Imported: {added} added, {updated} updated",
+      "import.autoBound": " ({n} feeder(s) auto-bound)",
+
+      "feeders.importBtn": "Batch Import",
+      "feeders.importTitle": "Batch Import Feeders",
+      "feeders.importHint": "Paste the JSON exported from account-oauth-hub (\"Export Proxy Config\"). Existing names update in place while keeping account bindings.",
+      "feeders.importDropZone": "Click to choose a JSON file, or drag & drop here",
+      "feeders.importSubmit": "Import",
+      "feeders.importEmptyErr": "Please paste or choose a feeder JSON config first",
+      "feeders.importDone": "Imported: {added} added, {updated} updated",
+      "feeders.title": "Device Token Feeders",
+      "feeders.summaryDefault": "Not configured · CN only by default",
+      "feeders.summaryEmpty": "No feeders yet · Click \"Add Feeder\" to get started",
+      "feeders.summaryConfigured": "{total} feeder(s) configured ({ready} ready)",
+      "feeders.summaryDefaultSuffix": " · Default: {name}",
+      "feeders.summaryFallback": "Using {src}: {masked} ({len}B)",
+      "feeders.summaryNotReady": "Not ready: {err}",
+      "feeders.checkAll": "Check All",
+      "feeders.addBtn": "Add Feeder",
+      "feeders.empty": "No feeders yet. Click \"Add Feeder\" in the top right.",
+      "feeders.emptyFiltered": "No feeders match your search or filter.",
+      "feeders.searchPlaceholder": "Search name, URL, or account",
+      "feeders.filterAria": "Filter by status",
+      "feeders.filterAll": "All",
+      "feeders.filterReady": "Ready",
+      "feeders.filterError": "Error",
+      "feeders.filterDisabled": "Off",
+      "feeders.showMore": "Show more ({count} left)",
+      "feeders.accountSearchPlaceholder": "Search nickname, email, or UID",
+      "feeders.accountNoMatch": "No matching accounts",
+      "feeders.pickedCount": "{n} selected",
+      "feeders.clearPicked": "Clear",
+      "feeders.boundToOther": "Bound to {name}",
+      "feeders.sealosPre": "No spare server? Deploy a feeder container on ",
+      "feeders.sealosLink": "Sealos Cloud",
+      "feeders.sealosPost": " (invite bonus: ¥10 credit).",
+      "feeders.guideTitle": "Deployment Guide & FAQ",
+      "feeders.guideDeployTitle": "Where to host",
+      "feeders.guideDeployHtml": "Any host that can run <code>ops/turing-feeder</code> or the official SDK—no need to co-locate with this gateway. Set <code>FEEDER_HTTP_PORT</code> and <code>FEEDER_API_KEY</code>, then enter its HTTP URL.",
+      "feeders.guideMultiTitle": "Multi-profile in one container",
+      "feeders.guideMultiHtml": "Set <code>WINE_PROFILES=1,2,3</code> to serve multiple tokens at <code>/token/1</code>, <code>/token/2</code>, etc. (<code>/tokens</code> lists all).",
+      "feeders.guideDiffTitle": "Token changes every time",
+      "feeders.guideDiffText": "The official SDK embeds dynamic timestamps and random ciphertext, so different text ≠ different device fingerprint. The gateway caches fetches for 60s.",
+      "feeders.advancedTitle": "Advanced / Fallback",
+      "feeders.fallbackFile": "Fallback local file or directory",
+      "feeders.enableIntl": "Also enable device token for Intl",
+      "feeders.pushCmdLabel": "Push command",
+      "feeders.copyPushAria": "Copy push command",
+      "feeders.pushCurlTemplate": "curl -X PUT {origin}/api/admin/device-token/accounts/<ACCOUNT_UID> -H \"Authorization: Bearer <YOUR_API_KEY>\" -H \"Content-Type: application/json\" -d '{\"token\":\"v3:...\",\"ttl_seconds\":600}'",
+      "feeders.modeFileShort": "File",
+      "feeders.hasKey": " · Key set",
+      "feeders.noKey": " · No key",
+      "feeders.statusPending": "Pending check",
+      "feeders.statusDisabled": "Disabled",
+      "feeders.bindAccounts": "Accounts: {list}",
+      "feeders.bindPrefixes": "Prefixes: {list}",
+      "feeders.bindDefault": "Default for unbound accounts",
+      "feeders.bindNone": "No accounts bound",
+      "feeders.defaultTag": "Default",
+      "feeders.listSep": ", ",
+      "feeders.toggleAria": "Toggle {name}",
+      "feeders.noAccountsHint": "No accounts imported yet. You can save and set this as the default feeder first.",
+      "feeders.modalAddTitle": "Add Feeder",
+      "feeders.modalEditTitle": "Edit Feeder · {name}",
+      "feeders.fieldName": "Name",
+      "feeders.namePlaceholder": "e.g. aliyun-1",
+      "feeders.fieldMode": "Source Type",
+      "feeders.modeHttp": "HTTP Endpoint",
+      "feeders.modeFile": "Local File",
+      "feeders.fieldUrl": "Endpoint URL",
+      "feeders.urlHintHtml": "Supports <code>/token</code> and <code>/token/1</code>; cached for 60s",
+      "feeders.fieldApiKey": "API Key (optional)",
+      "feeders.apiKeyPlaceholder": "Leave blank if auth is disabled",
+      "feeders.apiKeySavedPlaceholder": "Key saved (leave blank to keep)",
+      "feeders.clearApiKey": "Clear saved key",
+      "feeders.fieldPath": "Token File Path",
+      "feeders.fieldBindAccounts": "Bound Accounts",
+      "feeders.fieldPrefixes": "UID Prefixes (optional)",
+      "feeders.prefixesPlaceholder": "Comma-separated, e.g. grp-a-, vip-",
+      "feeders.fieldSetDefault": "Set as default feeder",
+      "feeders.testConnBtn": "Test Connection",
+      "feeders.saveAndTestBtn": "Save & Check",
+      "feeders.checkAllDone": "Checked all feeders",
+      "feeders.advancedSaved": "Fallback settings saved",
+      "feeders.intlUpdated": "Intl toggle updated",
+      "feeders.testSuccess": "Connected: {masked} ({len}B{lat})",
+      "feeders.testFail": "Connection failed: {err}",
+      "feeders.testNoToken": "No valid token returned",
+      "feeders.errNoName": "Please enter a name",
+      "feeders.errNoUrl": "Please enter an HTTP URL",
+      "feeders.errNoPath": "Please enter an absolute local file path",
+      "feeders.savedAndOk": "Saved & connected: {name}",
+      "feeders.savedTestFail": "Saved, but check failed: {err}",
+      "feeders.savedOnly": "Saved: {name}",
+      "feeders.rowTestOk": "{name} is reachable",
+      "feeders.rowTestFail": "{name} check failed: {err}",
+      "feeders.unknownErr": "Unknown error",
+      "feeders.setDefault": "Set as default",
+      "feeders.setDefaultDone": "Set {name} as default",
+      "feeders.deleteTitle": "Delete feeder \"{name}\"?",
+      "feeders.deleteConfirm": "Accounts bound to it will fall back to the default feeder or no token.",
+      "feeders.deleted": "Deleted {name}",
+      "feeders.enabledToast": "Enabled {name}",
+      "feeders.disabledToast": "Disabled {name}",
 
       "editProxy.title": "Edit Proxy Slot",
       "editProxy.name": "Label",
       "editProxy.url": "Proxy URL (supports {uid} sticky token)",
       "editProxy.save": "Save Changes",
     },
+
+    ru: {
+      "login.sub": "Чистый протокольный шлюз CLI 2.192.0",
+      "login.passwordLabel": "Пароль администратора",
+      "login.passwordPlaceholder": "При первом запуске по умолчанию: admin",
+      "login.submit": "Войти",
+
+      "top.statusTitle": "Статус блокировки протокола",
+      "top.statusLocked": "CLI зафиксирован",
+      "top.statusHold": "Пауза риска",
+      "top.langAria": "Сменить язык",
+      "top.themeAria": "Переключить светлую/тёмную тему",
+      "theme.light": "Светлая",
+      "theme.dark": "Тёмная",
+
+      "common.filter": "Фильтр",
+      "common.refresh": "Обновить",
+      "common.save": "Сохранить",
+      "common.cancel": "Отмена",
+      "common.confirm": "Подтвердить",
+      "common.delete": "Удалить",
+      "common.edit": "Изменить",
+      "common.test": "Тест",
+      "common.testing": "Проверка…",
+      "common.copied": "Скопировано",
+      "common.confirmTitle": "Подтверждение",
+      "common.moreActions": "Ещё",
+
+      "status.all": "Все статусы",
+      "status.ready": "Готов",
+      "status.cooling": "Охлаждение",
+      "status.empty": "Пусто",
+      "status.banned": "Заблокирован",
+      "status.revoked": "Отозван",
+      "status.expired": "Истёк",
+      "status.disabled": "Отключён",
+
+      "turing.linux_none": "Linux (без заголовка Turing)",
+      "turing.own_token": "Собственный токен",
+      "turing.file_token": "Общий файловый токен",
+      "turing.blocked_no_token": "Нет токена Turing (блокировка)",
+      "turing.error_100005": "Win/Mac -100005",
+
+      "nav.aria": "Основная навигация",
+      "nav.accounts": "Аккаунты",
+      "nav.requests": "Запросы",
+      "nav.access": "Настройки",
+      "nav.logout": "Выход",
+      "nav.logoutTitle": "Выйти из системы",
+      "nav.groupOverview": "Обзор и диспетчер",
+      "nav.groupSystem": "Шлюз и защита",
+      "nav.openMenuAria": "Открыть меню навигации",
+
+      "accounts.title": "Очередь аккаунтов",
+      "accounts.desc": "Управление планированием аккаунтов, изолированными TLS-прокси и профилями CLI 2.192.0",
+      "accounts.importBtn": "Импорт",
+      "accounts.clearHold": "Возобновить",
+      "accounts.holdNotice": "Сработал риск-контроль 11140; распределение приостановлено ({parts})",
+      "accounts.statAria": "Сводка в реальном времени",
+      "accounts.searchPlaceholder": "Поиск по имени / UID",
+      "accounts.filterStatusAria": "Фильтр по статусу",
+      "accounts.refreshAria": "Обновить список",
+      "accounts.cleanupBtn": "Очистить ({n})",
+      "accounts.cleanupTitle": "Удалить отозванные, истёкшие и заблокированные аккаунты",
+      "accounts.cleanupConfirmTitle": "Очистка аккаунтов",
+      "accounts.cleanupConfirmBody": "Удалить {revoked} отозв. + {expired} истёк. + {banned} заблок. (всего {total})? Отключённые и рабочие аккаунты сохранятся.",
+      "accounts.cleanupNone": "Нет отозванных, истёкших или заблокированных аккаунтов",
+      "accounts.cleanupDone": "Удалено аккаунтов: {n}",
+      "accounts.colAccount": "Аккаунт / UID",
+      "accounts.colStatus": "Статус",
+      "accounts.colActivity": "Импорт / Активность",
+      "accounts.colProfile": "Профиль",
+      "accounts.colProxy": "Прокси-выход",
+      "accounts.colPriority": "Вес",
+      "accounts.priorityUpdated": "Вес обновлён: {val}",
+      "accounts.priorityInvalid": "Вес должен быть целым числом от -100 до 100",
+      "accounts.colCredits": "Кредиты",
+      "accounts.colTokens": "Токены",
+      "accounts.tokensReqs": "{n} запр.",
+      "accounts.tokensTip": "Вход {in} · Выход {out} · Кэш {cache}% · ОК {rate}%",
+      "accounts.colEnabled": "Активен",
+      "accounts.importedPrefix": "Добавл.",
+      "accounts.reimportedPrefix": "Повт.",
+      "accounts.revokedPrefix": "Отозв.",
+      "accounts.bannedPrefix": "Блок.",
+      "accounts.lastCallPrefix": "OK",
+      "accounts.lastErrPrefix": "Ош.",
+      "accounts.expiresPrefix": "До",
+      "accounts.expiredShort": "Истёк",
+      "accounts.creditsUpdatedTip": "Обновлено {time}",
+      "accounts.creditsDetailTip": "Использ. {used} / Всего {size} · Обновлено {time}",
+      "accounts.coolUntil": "до {time}",
+      "accounts.emptyNone": "Аккаунтов пока нет. Нажмите «Импорт» и вставьте JSON из account-oauth-hub.",
+      "accounts.emptyFiltered": "Нет аккаунтов по выбранным фильтрам.",
+      "accounts.direct": "Напрямую",
+      "accounts.copyUidTitle": "Нажмите, чтобы скопировать полный UID",
+      "accounts.toggleOn": "Нажмите, чтобы отключить",
+      "accounts.toggleOff": "Нажмите, чтобы включить",
+      "accounts.toggleBanned": "Аккаунт заблокирован; сначала снимите блокировку",
+      "accounts.toggleRevoked": "Отозван; выполните повторный импорт или обновление токена",
+      "accounts.toggleAria": "Переключить {name}",
+      "accounts.holdCleared": "Региональная пауза снята",
+
+      "stat.ready": "Готовые аккаунты",
+      "stat.readyHint": "Доступны для запросов",
+      "stat.liveBusy": "в работе {inflight} · в очереди {queued}",
+      "stat.credits": "Всего кредитов",
+      "stat.creditsHint": "Суммарный остаток в пуле",
+      "stat.creditsPoolHint": "Всего {size} · ост. {pct}%",
+      "stat.requests": "Запросов сегодня",
+      "stat.requestsHint": "Вызовы за текущий день",
+      "stat.requestsErr": "Ошибок: {n}",
+      "stat.risk": "Риск / Блок",
+      "stat.riskHint": "11140 или отзыв токена",
+
+      "requests.title": "Журнал запросов",
+      "requests.desc": "Последние маршрутизированные вызовы, коды статуса, задержки и расход токенов",
+      "requests.autoToggleTitle": "Переключить автообновление",
+      "requests.autoOn": "Онлайн",
+      "requests.autoOff": "Пауза",
+      "requests.intervalAria": "Интервал автообновления",
+      "requests.filterAria": "Фильтр результатов",
+      "requests.filterAll": "Все",
+      "requests.filterOk": "Только успешные",
+      "requests.filterErr": "Только ошибки",
+      "requests.searchPlaceholder": "Поиск по модели / аккаунту / ошибке",
+      "requests.searchAria": "Поиск по журналу запросов",
+      "requests.pageSizeAria": "Строк на странице",
+      "requests.perPage50": "50 / стр.",
+      "requests.perPage100": "100 / стр.",
+      "requests.perPage200": "200 / стр.",
+      "requests.perPage500": "500 / стр.",
+      "requests.prevPage": "Назад",
+      "requests.nextPage": "Далее",
+      "requests.pagerTotal": "Всего: {total}",
+      "requests.pagerRange": "{start}–{end} из {total}{note}",
+      "requests.pagerRetained": " (в пуле: {retained})",
+      "requests.pagerCap": " (лимит {max})",
+      "requests.queuedMs": "очередь {wait}",
+      "requests.refreshAria": "Обновить журнал",
+      "requests.clearBtn": "Очистить",
+      "requests.colTime": "Время",
+      "requests.colModel": "Модель",
+      "requests.colAccount": "Аккаунт",
+      "requests.colStatus": "Статус",
+      "requests.colLatency": "Задержка",
+      "requests.colCache": "Кэш",
+      "requests.colTokens": "Токены",
+      "requests.empty": "Записей пока нет.",
+
+      "stats.rangeAria": "Период статистики",
+      "stats.rangeToday": "Сегодня",
+      "stats.range24h": "24ч",
+      "stats.range7d": "7д",
+      "stats.rangeAll": "Всё",
+      "stats.retainedHint": "Хранится записей: {n}",
+      "stats.summaryAria": "Сводка расхода",
+      "stats.requests": "Всего запросов",
+      "stats.requestsHint": "Успех {rate}% (ошибок: {err})",
+      "stats.tokens": "Расход токенов",
+      "stats.tokensHint": "Вход {in} · Выход {out}",
+      "stats.tokensHintReasoning": "Вход {in} · Выход {out} · Рассужд. {r}",
+      "stats.cacheRate": "Попадание в кэш",
+      "stats.cacheHint": "Чтение {hit} / Запись {create}",
+      "stats.latency": "Ср. задержка",
+      "stats.ttftHint": "Ср. TTFT {ms}мс",
+      "stats.ttftNone": "Пока нет данных TTFT",
+      "stats.tabsAria": "Представления журнала и статистики",
+      "stats.tabLogs": "Запросы",
+      "stats.tabModels": "По моделям",
+      "stats.tabAccounts": "По аккаунтам",
+      "stats.tabTrend": "Тренд 24ч",
+      "stats.colModel": "Модель",
+      "stats.colAccount": "Аккаунт",
+      "stats.colReqs": "Вызовы",
+      "stats.colSuccess": "Успех",
+      "stats.colTokens": "Токены",
+      "stats.colCacheRate": "Кэш %",
+      "stats.colLatency": "Задержка / TTFT",
+      "stats.colAvgLatency": "Ср. задержка",
+      "stats.trendTitle": "Тренд запросов и кэша за 24 часа",
+      "stats.legendReq": "Запросы",
+      "stats.legendCache": "Кэш %",
+      "stats.emptyData": "Нет данных за выбранный период.",
+      "stats.trendTip": "{label} · {reqs} выз. (ош. {errs}) · Кэш {rate}%",
+      "requests.lastUpdated": "Обновлено: {time}",
+      "requests.stateRunning": "Автообновление каждые {sec}с",
+      "requests.statePausedHidden": "Пауза (вкладка скрыта)",
+      "requests.statePaused": "Автообновление выключено",
+      "requests.stateError": "Ошибка обновления: {msg}",
+      "requests.clearTitle": "Очистить журнал запросов",
+      "requests.clearConfirm": "Будет очищен только журнал запросов в памяти.",
+
+      "refresh.off": "Выкл",
+      "refresh.2s": "Каждые 2с",
+      "refresh.5s": "Каждые 5с",
+      "refresh.10s": "Каждые 10с",
+      "refresh.30s": "Каждые 30с",
+
+      "access.title": "Настройки и доступ",
+      "access.desc": "Предпочтения, политика распределения, API-ключи, прокси-слоты и каталог моделей",
+      "access.tabsAria": "Разделы настроек",
+
+      "tab.general": "Политика",
+      "tab.feeders": "Источники",
+      "tab.access": "Ключи API",
+      "tab.proxies": "Прокси",
+      "tab.models": "Модели",
+      "tab.about": "О проекте",
+
+      "about.projectTitle": "О проекте",
+      "about.projectDesc": "Лёгкий Go-шлюз без зависимостей для CodeBuddy CLI 2.192.0 с изоляцией аккаунтов и защитой от блокировок без десктопных и VSCode-компонентов.",
+      "about.chipTls": "Изоляция TLS",
+      "about.chipLinux": "Профиль Linux",
+      "about.repoLabel": "Репозиторий GitHub",
+      "about.repoHint": "Исходный код, документация и релизы",
+      "about.linkPending": "Ссылка пока не указана",
+      "about.refsTitle": "Источники и благодарности",
+      "about.refsTag": "Адаптировано",
+      "about.refUiRole": "Референс UI",
+      "about.refUiDesc": "Вдохновлено центрированной рабочей областью без сайдбара, верхними пилюлями и нижней плавающей панелью; добавлены мультиязычность и светлая/тёмная темы.",
+
+      "update.title": "Обновление",
+      "update.badgeTitle": "Доступна новая версия — нажмите для просмотра",
+      "update.notChecked": "Проверка ещё не выполнялась",
+      "update.upToDate": "Установлена актуальная версия v{ver}",
+      "update.available": "Доступно обновление: v{latest} (текущая v{current})",
+      "update.lastChecked": "Последняя проверка: {time}",
+      "update.neverChecked": "Не проверялось",
+      "update.modeBinary": "Бинарник",
+      "update.modeDocker": "Docker",
+      "update.checkBtn": "Проверить",
+      "update.checkingBtn": "Проверка…",
+      "update.installBtn": "Обновить",
+      "update.installingBtn": "Обновление…",
+      "update.viewRelease": "Страница релиза",
+      "update.notesTitle": "Список изменений",
+      "update.copyCmdAria": "Скопировать команду обновления",
+      "update.autoCheckLabel": "Ежедневная автопроверка",
+      "update.autoCheckHint": "Раз в 24 ч проверяет стабильные релизы на GitHub без автоустановки",
+      "update.proxyLabel": "Прокси для обновлений",
+      "update.proxyHint": "Используется при проверке и загрузке GitHub Releases",
+      "update.proxyDirect": "Напрямую",
+      "update.proxySystem": "Системный прокси",
+      "update.stageDownloading": "Загрузка пакета обновления…",
+      "update.stageVerifying": "Проверка SHA-256…",
+      "update.stageInstalling": "Распаковка и проверка бинарника…",
+      "update.stageRestarting": "Обновление установлено, перезапуск…",
+      "update.stageReconnecting": "Ожидание запуска новой версии…",
+      "update.reasonDocker": "Запущено в Docker / контейнере. Обновите образ командой:",
+      "update.reasonReadonly": "Каталог бинарника недоступен для записи. Обновите вручную:",
+      "update.reasonDisabled": "Автообновление отключено через CCP_DISABLE_SELF_UPDATE.",
+      "update.reasonPlatform": "Самообновление не поддерживается на этой платформе. Скачайте релиз вручную.",
+      "update.confirmTitle": "Обновить до v{ver}?",
+      "update.confirmBody": "Файл будет загружен, проверен по SHA-256, заменён и перезапущен (пауза ~1–3 сек). Аккаунты и настройки сохранятся.",
+      "update.toastFound": "Доступна новая версия v{ver}",
+      "update.toastUpToDate": "У вас уже актуальная версия v{ver}",
+      "update.toastUpdated": "Обновлено до v{ver}",
+      "update.toastRestartTimeout": "Время ожидания перезапуска истекло, обновите страницу вручную.",
+      "update.toastAutoOn": "Ежедневная автопроверка включена",
+      "update.toastAutoOff": "Ежедневная автопроверка отключена",
+      "update.toastProxySaved": "Прокси для обновлений сохранён",
+      "update.tokenLabel": "GitHub Token (необязательно)",
+      "update.tokenHint": "Если общий IP упирается в лимит GitHub API (60 запр./ч), укажите личный Personal Access Token для своей квоты (5000 запр./ч, права записи не нужны).",
+      "update.tokenPlaceholder": "ghp_... или github_pat_... (без лишних прав)",
+      "update.tokenPlaceholderSaved": "Сохранён (введите новый, чтобы заменить)",
+      "update.tokenSavedBadge": "Задан",
+      "update.tokenEnvBadge": "Env",
+      "update.tokenClearBtn": "Очистить",
+      "update.tokenSavedToast": "GitHub Token сохранён",
+      "update.tokenClearedToast": "GitHub Token очищен",
+      "update.tokenEmptyWarn": "Сначала введите GitHub Token",
+
+      "pref.title": "Интерфейс и обновление",
+      "pref.localTag": "Локально",
+      "pref.lang": "Язык",
+      "pref.langHint": "Переключить все подписи, статусы и уведомления",
+      "pref.theme": "Оформление",
+      "pref.themeHint": "Светлая и тёмная нейтральные темы Zinc",
+      "pref.logRefresh": "Автообновление логов",
+      "pref.logRefreshHint": "Опрос работает только на открытой вкладке запросов",
+
+      "policy.title": "Политика шлюза",
+      "policy.serverTag": "Сервер",
+      "policy.scheduleMode": "Режим планирования",
+      "policy.roundRobin": "Липкий Round-Robin (с прокси)",
+      "policy.singleActive": "Один активный (прямой IP)",
+      "policy.scheduleHint": "Распределение с прокси или изоляция на прямом IP",
+      "policy.scheduleTip": "Используйте липкий Round-Robin, если у каждого аккаунта свой прокси. На одном прямом IP лучше выбирать «Один активный» с охлаждением перед переключением.",
+      "policy.switchCool": "Пауза смены (с)",
+      "policy.switchCoolHint": "Окно тишины после переключения аккаунта",
+      "policy.switchCoolTip": "Задержка перед переключением на другой аккаунт в режиме «Один активный». Рекомендуется 60–300с для прямого подключения.",
+      "policy.conc": "Параллельность / аккаунт",
+      "policy.concHint": "Диапазон 1..10; по умолчанию 3, лишние в очередь",
+      "policy.concTip": "Максимум одновременных запросов на один аккаунт. По умолчанию 3 для баланса скорости и стабильности; лишние запросы ждут в очереди вместо ошибки 503.",
+      "policy.queueWait": "Таймаут очереди (с)",
+      "policy.queueWaitHint": "Диапазон 0..300; 0 отключает очередь",
+      "policy.queueWaitTip": "Максимум секунд ожидания в FIFO-очереди при занятых слотах. При таймауте или переполнении возвращается 429 + Retry-After.",
+      "policy.queueMax": "Макс. размер очереди",
+      "policy.queueMaxHint": "Диапазон 0..200; защита от накопления",
+      "policy.queueMaxTip": "Максимум запросов в очереди на регион. Сверх лимита сразу возвращается 429; 0 отключает очередь.",
+      "policy.hold": "Пауза риска (с)",
+      "policy.holdHint": "Глобальная пауза при срабатывании 11140",
+      "policy.holdTip": "При получении 11140 отключает аккаунт и ставит на паузу регион (cn или intl), чтобы избежать каскадной блокировки. Значение 0 отключает только проблемный аккаунт.",
+      "policy.deviceTokenFile": "Файл токена устройства (X-Device-Token)",
+      "policy.deviceTokenTitle": "Токен устройства (X-Device-Token)",
+      "policy.goFeeders": "Настроить",
+      "policy.deviceTokenPlaceholder": "/turing-token/device-token.txt (пусто — выкл)",
+      "policy.deviceTokenTip": "Абсолютный путь к однострочному файлу токена или каталогу по аккаунтам (<= 128KB), либо отправка через PUT /api/admin/device-token. Автоперезагрузка каждые 5с, для CN включено по умолчанию.",
+      "policy.deviceTokenReload": "Перечитать",
+      "policy.deviceTokenIntl": "Включить и для Intl (по умолчанию выкл)",
+      "policy.deviceTokenUnconfigured": "Не настроено",
+      "policy.deviceTokenLoaded": "Загружен: {masked} ({len}B · {src} · TTL {ttl}s)",
+      "policy.deviceTokenError": "Не загружен: {err}",
+      "policy.deviceTokenReloaded": "Статус токена устройства обновлён",
+      "policy.password": "Смена пароля администратора",
+      "policy.passwordPlaceholder": "Новый пароль (мин. 8 симв., пусто — без изменений)",
+      "policy.saveHint": "Применяется сразу; смена пароля завершит другие сессии",
+      "policy.saveBtn": "Сохранить",
+      "policy.saved": "Политика шлюза сохранена",
+
+      "client.title": "Подключение клиента",
+      "client.copyBaseAria": "Копировать Base URL",
+      "client.specLabel": "Спецификация CLI 2.192.0",
+      "client.specTls": "Изоляция TLS",
+      "client.curlLabel": "Команда быстрой проверки",
+      "client.copyCurlAria": "Копировать команду cURL",
+
+      "keys.namePlaceholder": "Имя, напр. Zcode / Hermes",
+      "keys.createBtn": "Создать ключ",
+      "keys.empty": "API-ключей пока нет.",
+      "keys.created": "API-ключ создан",
+      "keys.copyAria": "Копировать API-ключ",
+      "keys.toggleAria": "Переключить API-ключ",
+      "keys.deleteTitle": "Удалить API-ключ",
+      "keys.deleteConfirm": "Клиенты с этим ключом сразу потеряют доступ.",
+      "keys.deleted": "API-ключ удалён",
+
+      "proxies.title": "Прокси-слоты",
+      "proxies.hintTag": "Поддерживается {uid}",
+      "proxies.namePlaceholder": "Метка, напр. GZ-Home-1",
+      "proxies.namePlaceholderShort": "напр. GZ-Home-1",
+      "proxies.urlPlaceholder": "http://user:pass@host:port или socks5h://host:port",
+      "proxies.addBtn": "Добавить",
+      "proxies.empty": "Прокси-слотов пока нет (прямой выход). По возможности привяжите отдельный выход каждому аккаунту.",
+      "proxies.added": "Прокси-слот добавлен",
+      "proxies.updated": "Прокси-слот обновлён",
+      "proxies.enabled": "Прокси-слот включён",
+      "proxies.disabled": "Прокси-слот отключён",
+      "proxies.testOk": "Прокси OK: {ip}",
+      "proxies.probeOk": "Внешний IP {ip} · {ms}мс",
+      "proxies.probeErr": "Ошибка проверки: {msg}",
+      "proxies.toggleAria": "Переключить прокси-слот {name}",
+      "proxies.deleteTitle": "Удалить прокси-слот",
+      "proxies.deleteConfirm": "Аккаунты на этом слоте перейдут на прямой выход.",
+      "proxies.deleted": "Прокси-слот удалён",
+
+      "models.title": "Доступные модели (CN)",
+      "models.searchPlaceholder": "Поиск по ID или названию",
+      "models.freeOnly": "Только бесплатные",
+      "models.colId": "ID модели (клик — копировать)",
+      "models.colName": "Название",
+      "models.colCredits": "Коэфф.",
+      "models.colContext": "Контекст",
+      "models.colCaps": "Возможности",
+      "models.empty": "Нет доступных моделей.",
+      "models.emptyFiltered": "Подходящие модели не найдены.",
+      "models.freeBadge": "Бесплатно",
+      "models.capReasoning": "Рассуждение",
+      "models.capVision": "Зрение",
+      "models.copyTitle": "Нажмите, чтобы скопировать ID модели",
+      "models.note": "Синхронизировано с официальным снимком CN /v3/config (бесплатные x0.00 и платные множители). Доступность зависит от тарифа аккаунта.",
+
+      "drawer.aria": "Инспектор аккаунта",
+      "drawer.title": "Инспектор аккаунта",
+      "drawer.closeAria": "Закрыть панель",
+      "drawer.testBtn": "Тест чата",
+      "drawer.refreshTokenBtn": "Обновить токен",
+      "drawer.creditsBtn": "Кредиты (не CLI)",
+      "drawer.creditsTitle": "Официальный CLI 2.192.0 не содержит этот эндпоинт. Избегайте частых ручных вызовов.",
+      "drawer.unbanBtn": "Снять блок",
+      "drawer.proxySlot": "Назначенный прокси-слот",
+      "drawer.proxySlotDirect": "Напрямую (без слота)",
+      "drawer.proxyUrl": "Личный URL прокси (перекрывает слот)",
+      "drawer.priority": "Приоритет (-100..100, по умолчанию 0)",
+      "drawer.priorityHint": "Большее число выбирается раньше; при равенстве — по режиму",
+      "drawer.note": "Заметка",
+      "drawer.notePlaceholder": "Клиент / партия",
+      "drawer.headerPreview": "Предпросмотр заголовков CLI 2.192.0",
+      "drawer.lifecycleTitle": "Жизненный цикл и диагностика",
+      "drawer.profileTitle": "Учётные данные и профиль",
+      "drawer.alertBanned": "Аккаунт заблокирован риск-контролем (11140)",
+      "drawer.alertRevoked": "Refresh token отозван сервером",
+      "drawer.alertError": "Последняя ошибка",
+      "drawer.kvAddedAt": "Первый импорт",
+      "drawer.kvLastImportedAt": "Последний реимпорт",
+      "drawer.kvUpdatedAt": "Обновлено",
+      "drawer.kvExpiresAt": "Истекает токен",
+      "drawer.kvLastRefreshedAt": "Последнее обновление",
+      "drawer.kvRevokedAt": "Отозван в",
+      "drawer.kvBannedAt": "Заблокирован в",
+      "drawer.kvLastSuccessAt": "Последний успех",
+      "drawer.kvLastErrorAt": "Последняя ошибка",
+      "drawer.kvCredits": "Детали кредитов",
+      "drawer.usageTitle": "Расход токенов",
+      "drawer.usage24h": "24ч",
+      "drawer.usage7d": "7д",
+      "drawer.usageAll": "Все",
+      "drawer.usageTotalTokens": "Всего токенов",
+      "drawer.usageInputOutput": "Вход / Выход",
+      "drawer.usageCacheHit": "Кэш",
+      "drawer.usageRequests": "Запросы",
+      "drawer.usageLoading": "Загрузка…",
+      "drawer.usageEmpty": "Запросов за период нет",
+      "drawer.usageLoadErr": "Ошибка загрузки",
+      "drawer.usageAvgTtft": "TTFT {ms}мс",
+      "drawer.usageReqSub": "{rate}% ОК",
+      "drawer.usageModelReqs": "{n} запр.",
+      "drawer.usagePeak": "Пик {val}",
+      "drawer.kvCreditsRemain": "Остаток",
+      "drawer.kvCreditsUsed": "Использ.",
+      "drawer.kvCreditsSize": "Всего",
+      "drawer.kvCreditsAt": "Кредиты обновлены",
+      "drawer.kvBalanceUntil": "Пауза баланса до",
+      "drawer.kvCooldowns": "Охлаждение моделей",
+      "drawer.kvInflight": "В работе",
+      "drawer.kvHasRefresh": "Refresh Token",
+      "drawer.kvHasDevice": "Device Token",
+      "drawer.kvClient": "Версия клиента",
+      "drawer.kvPlatform": "ОС / Архит.",
+      "drawer.kvDevice": "Device ID / Имя",
+      "drawer.kvEnterprise": "Enterprise ID",
+      "drawer.kvProtocolRev": "Ревизия протокола",
+      "drawer.kvYes": "Есть",
+      "drawer.kvNo": "Нет",
+      "drawer.kvPaid": "Платный",
+      "drawer.kvFree": "Бесплатный",
+      "drawer.relJustNow": "только что",
+      "drawer.relMinAgo": "{n} мин назад",
+      "drawer.relHourAgo": "{n} ч назад",
+      "drawer.relDayAgo": "{n} дн назад",
+      "drawer.relMinLeft": "ост. {n} мин",
+      "drawer.relHourLeft": "ост. {n} ч",
+      "drawer.relDayLeft": "ост. {n} дн",
+      "drawer.relExpiredAgo": "истёк {s}",
+      "drawer.saved": "Настройки аккаунта сохранены",
+      "drawer.tokenRefreshed": "Токен обновлён",
+      "drawer.creditsConfirm": "Официальный CodeBuddy CLI 2.192.0 не включает запрос баланса. Частые вызовы повышают риск. Запросить один раз?",
+      "drawer.creditsResult": "Остаток кредитов: {n}",
+      "drawer.probeOk": "Успешно · {model} · {ms}мс · {reply}",
+      "drawer.probeToast": "Тест чата CLI пройден",
+      "drawer.probeFail": "Ошибка теста: {msg}",
+      "drawer.unbanTitle": "Снятие метки блокировки",
+      "drawer.unbanConfirm": "Убедитесь, что аккаунт разблокирован на стороне сервиса, прежде чем возвращать его в работу?",
+      "drawer.unbanned": "Блокировка снята",
+      "drawer.deleteTitle": "Удалить аккаунт",
+      "drawer.deleteConfirm": "Удалить {uid} с этого узла?",
+      "drawer.deleted": "Аккаунт удалён",
+
+      "import.title": "Импорт аккаунтов JSON",
+      "import.dropZone": "Нажмите, чтобы выбрать JSON, или перетащите сюда",
+      "import.placeholder": "Вставьте clean / 86json / workbuddy-accounts JSON из account-oauth-hub",
+      "import.submit": "Импортировать",
+      "import.emptyErr": "Сначала вставьте или выберите JSON-файл",
+      "import.done": "Импортировано: добавлено {added}, обновлено {updated}",
+      "import.autoBound": " (автопривязано источников: {n})",
+
+      "feeders.importBtn": "Импорт списком",
+      "feeders.importTitle": "Массовый импорт источников",
+      "feeders.importHint": "Вставьте JSON из account-oauth-hub («Export Proxy Config»). Совпадающие имена обновятся с сохранением привязок.",
+      "feeders.importDropZone": "Нажмите, чтобы выбрать JSON, или перетащите сюда",
+      "feeders.importSubmit": "Импортировать",
+      "feeders.importEmptyErr": "Сначала вставьте или выберите JSON с источниками",
+      "feeders.importDone": "Импортировано: добавлено {added}, обновлено {updated}",
+      "feeders.title": "Источники токенов устройства",
+      "feeders.summaryDefault": "Не настроено · По умолчанию только CN",
+      "feeders.summaryEmpty": "Источники не добавлены · Нажмите «Добавить»",
+      "feeders.summaryConfigured": "Настроено источников: {total} (готово: {ready})",
+      "feeders.summaryDefaultSuffix": " · По умолчанию: {name}",
+      "feeders.summaryFallback": "Используется {src}: {masked} ({len}B)",
+      "feeders.summaryNotReady": "Не готово: {err}",
+      "feeders.checkAll": "Проверить все",
+      "feeders.addBtn": "Добавить",
+      "feeders.empty": "Источников пока нет. Нажмите «Добавить» справа вверху.",
+      "feeders.emptyFiltered": "Нет источников по текущему поиску или фильтру.",
+      "feeders.searchPlaceholder": "Поиск по имени, URL или аккаунту",
+      "feeders.filterAria": "Фильтр по статусу",
+      "feeders.filterAll": "Все",
+      "feeders.filterReady": "Готовы",
+      "feeders.filterError": "Ошибки",
+      "feeders.filterDisabled": "Выкл",
+      "feeders.showMore": "Показать ещё ({count})",
+      "feeders.accountSearchPlaceholder": "Поиск по имени, email или UID",
+      "feeders.accountNoMatch": "Аккаунты не найдены",
+      "feeders.pickedCount": "Выбрано: {n}",
+      "feeders.clearPicked": "Очистить",
+      "feeders.boundToOther": "Привязан к {name}",
+      "feeders.sealosPre": "Нет свободного сервера? Разверните контейнер на ",
+      "feeders.sealosLink": "Sealos Cloud",
+      "feeders.sealosPost": " (бонус по приглашению: ¥10).",
+      "feeders.guideTitle": "Инструкция и частые вопросы",
+      "feeders.guideDeployTitle": "Где размещать",
+      "feeders.guideDeployHtml": "Любой сервер с <code>ops/turing-feeder</code> или официальным SDK, не обязательно рядом со шлюзом. Задайте <code>FEEDER_HTTP_PORT</code> и <code>FEEDER_API_KEY</code> и укажите HTTP-адрес.",
+      "feeders.guideMultiTitle": "Несколько профилей в контейнере",
+      "feeders.guideMultiHtml": "Задайте <code>WINE_PROFILES=1,2,3</code>, чтобы получать токены через <code>/token/1</code>, <code>/token/2</code> и т. д. (<code>/tokens</code> — список).",
+      "feeders.guideDiffTitle": "Токен каждый раз разный",
+      "feeders.guideDiffText": "Официальный SDK добавляет метку времени и случайный шифртекст: разная строка ≠ другой отпечаток устройства. Шлюз кэширует запросы на 60с.",
+      "feeders.advancedTitle": "Дополнительно / Резервный режим",
+      "feeders.fallbackFile": "Резервный локальный файл или каталог",
+      "feeders.enableIntl": "Включить токен устройства и для Intl",
+      "feeders.pushCmdLabel": "Команда обратной отправки",
+      "feeders.copyPushAria": "Копировать команду отправки",
+      "feeders.pushCurlTemplate": "curl -X PUT {origin}/api/admin/device-token/accounts/<ACCOUNT_UID> -H \"Authorization: Bearer <YOUR_API_KEY>\" -H \"Content-Type: application/json\" -d '{\"token\":\"v3:...\",\"ttl_seconds\":600}'",
+      "feeders.modeFileShort": "Файл",
+      "feeders.hasKey": " · Ключ задан",
+      "feeders.noKey": " · Без ключа",
+      "feeders.statusPending": "Ожидает проверки",
+      "feeders.statusDisabled": "Отключён",
+      "feeders.bindAccounts": "Аккаунты: {list}",
+      "feeders.bindPrefixes": "Префиксы: {list}",
+      "feeders.bindDefault": "По умолчанию для непривязанных",
+      "feeders.bindNone": "Аккаунты не привязаны",
+      "feeders.defaultTag": "По умолч.",
+      "feeders.listSep": ", ",
+      "feeders.toggleAria": "Переключить {name}",
+      "feeders.noAccountsHint": "Аккаунты ещё не импортированы. Можно сохранить источник и назначить его по умолчанию.",
+      "feeders.modalAddTitle": "Добавить источник",
+      "feeders.modalEditTitle": "Изменить источник · {name}",
+      "feeders.fieldName": "Имя",
+      "feeders.namePlaceholder": "напр. aliyun-1",
+      "feeders.fieldMode": "Способ получения",
+      "feeders.modeHttp": "HTTP-адрес",
+      "feeders.modeFile": "Локальный файл",
+      "feeders.fieldUrl": "Адрес интерфейса",
+      "feeders.urlHintHtml": "Поддерживает <code>/token</code> и <code>/token/1</code>; кэш 60с",
+      "feeders.fieldApiKey": "Ключ доступа (необязательно)",
+      "feeders.apiKeyPlaceholder": "Оставьте пустым, если ключ не нужен",
+      "feeders.apiKeySavedPlaceholder": "Ключ сохранён (пусто — не менять)",
+      "feeders.clearApiKey": "Очистить сохранённый ключ",
+      "feeders.fieldPath": "Путь к файлу токена",
+      "feeders.fieldBindAccounts": "Привязанные аккаунты",
+      "feeders.fieldPrefixes": "Префиксы UID (необязательно)",
+      "feeders.prefixesPlaceholder": "Через запятую, напр. grp-a-, vip-",
+      "feeders.fieldSetDefault": "Сделать источником по умолчанию",
+      "feeders.testConnBtn": "Проверить",
+      "feeders.saveAndTestBtn": "Сохранить и проверить",
+      "feeders.checkAllDone": "Все источники проверены",
+      "feeders.advancedSaved": "Резервные настройки сохранены",
+      "feeders.intlUpdated": "Переключатель Intl обновлён",
+      "feeders.testSuccess": "Успешно: {masked} ({len}B{lat})",
+      "feeders.testFail": "Ошибка подключения: {err}",
+      "feeders.testNoToken": "Действительный токен не получен",
+      "feeders.errNoName": "Укажите имя",
+      "feeders.errNoUrl": "Укажите HTTP-адрес",
+      "feeders.errNoPath": "Укажите абсолютный путь к файлу",
+      "feeders.savedAndOk": "Сохранено и доступно: {name}",
+      "feeders.savedTestFail": "Сохранено, но проверка не удалась: {err}",
+      "feeders.savedOnly": "Сохранено: {name}",
+      "feeders.rowTestOk": "{name} доступен",
+      "feeders.rowTestFail": "Ошибка проверки {name}: {err}",
+      "feeders.unknownErr": "Неизвестная ошибка",
+      "feeders.setDefault": "По умолчанию",
+      "feeders.setDefaultDone": "{name} назначен по умолчанию",
+      "feeders.deleteTitle": "Удалить источник «{name}»?",
+      "feeders.deleteConfirm": "Привязанные аккаунты перейдут на источник по умолчанию или останутся без токена.",
+      "feeders.deleted": "Удалён {name}",
+      "feeders.enabledToast": "{name} включён",
+      "feeders.disabledToast": "{name} отключён",
+
+      "editProxy.title": "Изменить прокси-слот",
+      "editProxy.name": "Метка",
+      "editProxy.url": "URL прокси (поддерживается {uid})",
+      "editProxy.save": "Сохранить",
+    },
   };
+
+  const SUPPORTED_LANGS = ["zh-CN", "en", "ru"];
+  const LANG_LABELS = { "zh-CN": "中文", en: "EN", ru: "RU" };
 
   function detectDefaultLang() {
     const saved = localStorage.getItem("ccp_lang");
-    if (saved === "zh-CN" || saved === "en") return saved;
-    const nav = (navigator.language || "").toLowerCase();
-    return nav.startsWith("zh") ? "zh-CN" : "zh-CN";
+    if (SUPPORTED_LANGS.includes(saved)) return saved;
+    const raw = (Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages[0]
+      : navigator.language) || "";
+    const sys = String(raw).trim().toLowerCase();
+    if (sys.startsWith("zh")) return "zh-CN";
+    if (sys.startsWith("ru")) return "ru";
+    return "en";
   }
 
   function loadRefreshSec() {
@@ -796,11 +1772,18 @@
     feederTests: {},
     editingFeederName: null,
     feederMode: "http",
+    feederSearch: "",
+    feederStatusFilter: "all",
+    feederLimit: 20,
+    feederAccountSearch: "",
+    feederSelectedUIDs: new Set(),
     editingProxyId: null,
     models: [],
     keys: [],
     overview: {},
     selectedUID: null,
+    drawerUsageRange: "24h",
+    drawerUsageReqSeq: 0,
     confirmResolve: null,
     logRefreshSec: loadRefreshSec(),
     logLastNonZeroSec: 5,
@@ -810,6 +1793,9 @@
     logLastError: "",
     overviewTimer: null,
     overviewInFlight: false,
+    updateStatus: null,
+    updatePollTimer: null,
+    updateReconnecting: false,
   };
   if (state.logRefreshSec > 0) state.logLastNonZeroSec = state.logRefreshSec;
 
@@ -822,8 +1808,8 @@
   };
 
   function t(key, vars = {}) {
-    const dict = I18N[state.lang] || I18N["zh-CN"];
-    let str = dict[key] ?? I18N["zh-CN"][key] ?? key;
+    const dict = I18N[state.lang] || I18N.en;
+    let str = dict[key] ?? I18N.en[key] ?? I18N["zh-CN"][key] ?? key;
     for (const [k, v] of Object.entries(vars)) {
       str = str.replaceAll(`{${k}}`, String(v));
     }
@@ -896,7 +1882,7 @@
   function fmtNum(v) {
     const n = Number(v || 0);
     if (!Number.isFinite(n)) return "0";
-    const loc = state.lang === "en" ? "en-US" : "zh-CN";
+    const loc = state.lang === "ru" ? "ru-RU" : (state.lang === "en" ? "en-US" : "zh-CN");
     return n % 1 === 0 ? n.toLocaleString(loc) : n.toFixed(1);
   }
 
@@ -978,14 +1964,18 @@
   }
 
   /* Language */
-  function applyLang(lang) {
-    state.lang = lang === "en" ? "en" : "zh-CN";
-    localStorage.setItem("ccp_lang", state.lang);
+  function applyLang(lang, persist = false) {
+    state.lang = SUPPORTED_LANGS.includes(lang) ? lang : "en";
+    if (persist) localStorage.setItem("ccp_lang", state.lang);
     document.documentElement.lang = state.lang;
 
     $$("[data-i18n]").forEach((el) => {
       const k = el.getAttribute("data-i18n");
       if (k) el.textContent = t(k);
+    });
+    $$("[data-i18n-html]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-html");
+      if (k) el.innerHTML = t(k);
     });
     $$("[data-i18n-placeholder]").forEach((el) => {
       const k = el.getAttribute("data-i18n-placeholder");
@@ -1001,9 +1991,12 @@
     });
 
     const langLabel = $("#langLabel");
-    if (langLabel) langLabel.textContent = state.lang === "en" ? "EN" : "中文";
+    if (langLabel) langLabel.textContent = LANG_LABELS[state.lang];
     const loginLangLabel = $("#loginLangLabel");
-    if (loginLangLabel) loginLangLabel.textContent = state.lang === "en" ? "中文" : "EN";
+    if (loginLangLabel) {
+      const nextLang = SUPPORTED_LANGS[(SUPPORTED_LANGS.indexOf(state.lang) + 1) % SUPPORTED_LANGS.length];
+      loginLangLabel.textContent = LANG_LABELS[nextLang];
+    }
 
     $$("[data-set-lang]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.setLang === state.lang);
@@ -1021,7 +2014,14 @@
     renderKeys();
     renderProxies();
     renderModels();
+    renderFeeders();
+    if (state.overview && state.overview.deviceTokenStatus) {
+      renderDeviceTokenStatus(state.overview.deviceTokenStatus);
+    }
+    renderFeederPushCurl();
     renderAboutLinks();
+    renderUpdateProxyOptions();
+    renderUpdatePanel();
     renderLogRefreshUI();
     syncAllCustomSelects();
     if (state.selectedUID && !$("#inspectorDrawer").hidden) {
@@ -1035,7 +2035,9 @@
   }
 
   function toggleLang() {
-    applyLang(state.lang === "en" ? "zh-CN" : "en");
+    const idx = SUPPORTED_LANGS.indexOf(state.lang);
+    const nextLang = SUPPORTED_LANGS[(idx + 1) % SUPPORTED_LANGS.length];
+    applyLang(nextLang, true);
   }
 
   /* Theme */
@@ -1089,9 +2091,8 @@
 
   /* Fill in real GitHub URLs here when published. Empty strings show a neutral placeholder. */
   const ABOUT_LINKS = {
-    repo: "",
-    workbuddyManager: "",
-    workbuddy2ApiHub: "",
+    repo: "https://github.com/hey-yx/codebuddy-cli-proxy",
+    workbuddyManager: "https://github.com/ithtelab/workbuddy-manager",
   };
 
   /* Access Sub-tabs */
@@ -1099,7 +2100,6 @@
     const slots = [
       ["aboutRepoLink", ABOUT_LINKS.repo],
       ["aboutRefUiLink", ABOUT_LINKS.workbuddyManager],
-      ["aboutRefCoreLink", ABOUT_LINKS.workbuddy2ApiHub],
     ];
     for (const [id, raw] of slots) {
       const el = document.getElementById(id);
@@ -1135,7 +2135,10 @@
     $$(".config-pane").forEach((p) => {
       p.hidden = p.dataset.configPane !== valid;
     });
-    if (valid === "about") renderAboutLinks();
+    if (valid === "about") {
+      renderAboutLinks();
+      loadUpdateStatus();
+    }
   }
 
   /* Requests Sub-tabs */
@@ -1306,11 +2309,15 @@
     $("#accessBaseUrl").textContent = base;
     const curl = $("#accessCurlSnippet");
     if (curl) curl.textContent = `curl ${base}/models -H "Authorization: Bearer sk-ccp-..."`;
+    renderFeederPushCurl();
+    syncOverviewAutoRefresh();
+  }
+
+  function renderFeederPushCurl() {
     const pushCurl = $("#feederPushCurl");
     if (pushCurl) {
-      pushCurl.textContent = `curl -X PUT ${location.origin}/api/admin/device-token/accounts/账号UID -H "Authorization: Bearer 你的API_Key" -H "Content-Type: application/json" -d '{"token":"v3:...","ttl_seconds":600}'`;
+      pushCurl.textContent = t("feeders.pushCurlTemplate", { origin: location.origin });
     }
-    syncOverviewAutoRefresh();
   }
 
   function buildRequestsURL() {
@@ -1373,6 +2380,7 @@
       state.logLastUpdatedAt = Date.now();
       state.logLastError = "";
       renderOverview();
+      renderAccounts();
       renderRequests();
       renderStats();
       renderLogRefreshUI();
@@ -1401,6 +2409,7 @@
       renderProxies();
       renderSettings();
       renderModels();
+      loadUpdateStatus();
     } catch (e) {
       showToast(e.message, true);
     }
@@ -1410,7 +2419,24 @@
   function renderOverview() {
     const ov = state.overview || {};
     $("#sidebarVer").textContent = `CLI ${ov.cliVersion || "2.192.0"}`;
+    const badgeBtn = $("#updateBadgeBtn");
+    const badgeLabel = $("#updateBadgeLabel");
+    if (badgeBtn && badgeLabel) {
+      const hasUpd = Boolean(ov.updateAvailable && ov.latestVersion);
+      badgeBtn.hidden = !hasUpd;
+      if (hasUpd) badgeLabel.textContent = `v${ov.latestVersion}`;
+    }
+    const aboutVer = $("#aboutAppVersion");
+    if (aboutVer && ov.version) aboutVer.textContent = `v${ov.version}`;
     $("#metricReady").textContent = `${ov.accountsReady ?? 0} / ${ov.accountsTotal ?? 0}`;
+    const readyHintEl = $("#metricReadyHint");
+    if (readyHintEl) {
+      const inflight = Number(ov.inflightTotal || 0);
+      const queued = Number(ov.queuedTotal || 0);
+      readyHintEl.textContent = (inflight > 0 || queued > 0)
+        ? t("stat.liveBusy", { inflight, queued })
+        : t("stat.readyHint");
+    }
     $("#metricCredits").textContent = fmtNum(ov.totalCredits || 0);
     const poolBarWrap = $("#metricCreditsBarWrap");
     const poolBarFill = $("#metricCreditsBarFill");
@@ -1507,8 +2533,25 @@
     }
     wrap.hidden = false;
     empty.hidden = true;
+    const usageByUID = {};
+    const statAccounts = (state.stats && Array.isArray(state.stats.byAccount)) ? state.stats.byAccount : [];
+    statAccounts.forEach((row) => {
+      if (row && row.uid) usageByUID[row.uid] = row;
+    });
     tbody.innerHTML = rows.map((a) => {
       const sLabel = statusText(a.status);
+      const u = usageByUID[a.uid];
+      const tokenHTML = u && (u.requests > 0 || u.totalTokens > 0)
+        ? `<div class="mono" style="font-size:13px">${esc(fmtCompact(u.totalTokens || 0))}</div><div class="cell-sub" style="max-width:none">${esc(t("accounts.tokensReqs", { n: u.requests || 0 }))}</div>`
+        : `<span class="muted">—</span>`;
+      const tokenTip = u && u.requests > 0
+        ? t("accounts.tokensTip", {
+          in: fmtCompact(u.promptTokens || 0),
+          out: fmtCompact(u.completionTokens || 0),
+          cache: Number(u.cacheHitRate || 0).toFixed(1),
+          rate: Number(u.successRate || 0).toFixed(1),
+        })
+        : "";
       const proxyLabel = a.effectiveProxy || t("accounts.direct");
       const shortUID = a.uid.length > 14 ? `${a.uid.slice(0, 6)}…${a.uid.slice(-4)}` : a.uid;
       const displayName = a.nickname || shortUID;
@@ -1581,8 +2624,7 @@
       }
 
       const pri = Number(a.priority || 0);
-      const priLabel = pri > 0 ? `+${pri}` : String(pri);
-      const priCls = pri > 0 ? "is-success" : (pri < 0 ? "is-warning" : "muted");
+      const priTone = pri > 0 ? "is-success" : (pri < 0 ? "is-warning" : "muted");
       const toggleDisabled = a.banned || a.refreshRevoked;
       const toggleTitle = a.banned
         ? t("accounts.toggleBanned")
@@ -1592,24 +2634,30 @@
       return `
         <tr class="is-clickable" data-uid="${esc(a.uid)}">
           <td>
-            <button type="button" class="uid-cell" data-copy-uid="${esc(a.uid)}" title="${esc(t("accounts.copyUidTitle"))}">
-              <span class="uid-name">${esc(displayName)}</span>
-              <span class="uid-code">${esc(shortUID)}</span>
-              ${ICONS.copy.replace("<svg", '<svg class="copy-inline-icon"')}
-            </button>
-            ${a.note ? `<div class="cell-sub" title="${esc(a.note)}">${esc(a.note)}</div>` : ""}
-          </td>
-          <td>
-            <span class="status-cell"><span class="dot is-${esc(a.status)}"></span>${esc(sLabel)}</span>
+            <div class="account-id-line">
+              <span class="dot is-${esc(a.status)}" title="${esc(sLabel)}" aria-label="${esc(sLabel)}"></span>
+              <button type="button" class="uid-cell" data-copy-uid="${esc(a.uid)}" title="${esc(t("accounts.copyUidTitle"))}">
+                <span class="uid-name">${esc(displayName)}</span>
+                <span class="uid-code">${esc(shortUID)}</span>
+                ${ICONS.copy.replace("<svg", '<svg class="copy-inline-icon"')}
+              </button>
+            </div>
             ${statusSub}
+            ${a.note ? `<div class="cell-sub" title="${esc(a.note)}">${esc(a.note)}</div>` : ""}
           </td>
           <td class="hide-xs mono" style="font-size:12px;white-space:nowrap">
             <div>${esc(line1)}</div>
             ${line2HTML}
           </td>
-          <td class="hide-xs mono muted" style="font-size:12px;white-space:nowrap">${esc(a.realm.toUpperCase())} · ${esc(a.clientPlatform)}</td>
-          <td class="hide-xs mono muted" style="font-size:12px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(proxyLabel)}</td>
-          <td class="num hide-xs mono ${priCls}" style="font-size:12px;white-space:nowrap">${esc(priLabel)}</td>
+          <td class="hide-md mono muted" style="font-size:12px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(proxyLabel)}</td>
+          <td class="hide-xs" style="text-align:center;white-space:nowrap" data-stop-row>
+            <div class="pri-stepper" title="${esc(t("accounts.colPriority"))} (-100..100)">
+              <button type="button" class="pri-step-btn" data-pri-step="-1" data-pri-uid="${esc(a.uid)}" aria-label="-1"${pri <= -100 ? " disabled" : ""}>−</button>
+              <input type="number" class="pri-input ${priTone}" min="-100" max="100" step="1" value="${esc(String(pri))}" data-pri-input="${esc(a.uid)}" aria-label="${esc(t("accounts.colPriority"))}">
+              <button type="button" class="pri-step-btn" data-pri-step="1" data-pri-uid="${esc(a.uid)}" aria-label="+1"${pri >= 100 ? " disabled" : ""}>+</button>
+            </div>
+          </td>
+          <td class="num" style="white-space:nowrap"${tokenTip ? ` title="${esc(tokenTip)}"` : ""}>${tokenHTML}</td>
           <td class="num" title="${esc(creditsTip)}">${creditsHTML}</td>
           <td style="text-align:center" data-stop-row>
             <button type="button" class="switch" role="switch" aria-checked="${a.enabled ? "true" : "false"}" aria-label="${esc(t("accounts.toggleAria", { name: displayName }))}" title="${esc(toggleTitle)}" data-toggle-uid="${esc(a.uid)}" ${toggleDisabled ? "disabled" : ""}>
@@ -1649,7 +2697,7 @@
       empty.hidden = false;
       if (pager) pager.hidden = total === 0;
       if (pager && total > 0) {
-        $("#reqPagerSummary").textContent = `共 ${fmtNum(total)} 条`;
+        $("#reqPagerSummary").textContent = t("requests.pagerTotal", { total: fmtNum(total) });
         $("#reqPageLabel").textContent = `${page} / ${totalPages}`;
         $("#reqPrevPage").disabled = page <= 1;
         $("#reqNextPage").disabled = page >= totalPages;
@@ -1662,8 +2710,15 @@
       pager.hidden = false;
       const start = (page - 1) * limit + 1;
       const end = Math.min(total, start + rows.length - 1);
-      const retainedNote = total !== retained ? `（日志池共 ${fmtNum(retained)} 条）` : `（上限 ${fmtNum(state.requestsMaxLogs)} 条）`;
-      $("#reqPagerSummary").textContent = `第 ${fmtNum(start)}–${fmtNum(end)} / 共 ${fmtNum(total)} 条${retainedNote}`;
+      const retainedNote = total !== retained
+        ? t("requests.pagerRetained", { retained: fmtNum(retained) })
+        : t("requests.pagerCap", { max: fmtNum(state.requestsMaxLogs) });
+      $("#reqPagerSummary").textContent = t("requests.pagerRange", {
+        start: fmtNum(start),
+        end: fmtNum(end),
+        total: fmtNum(total),
+        note: retainedNote,
+      });
       $("#reqPageLabel").textContent = `${page} / ${totalPages}`;
       $("#reqPrevPage").disabled = page <= 1;
       $("#reqNextPage").disabled = page >= totalPages;
@@ -1678,6 +2733,10 @@
         const pct = denom > 0 ? Math.min(100, Math.round((cached * 100) / denom)) : 0;
         cacheCell = `<span style="color:var(--zen-success)">${pct}%</span> <span class="muted" style="font-size:11px">(${esc(fmtNum(cached))})</span>`;
       }
+      const qMs = Number(r.queueWaitMs || 0);
+      const qLabel = qMs > 0
+        ? (qMs >= 1000 ? `${(qMs / 1000).toFixed(1)}s` : `${qMs}ms`)
+        : "";
       return `
         <tr>
           <td style="white-space:nowrap" class="muted">${esc(fmtTime(r.time))}</td>
@@ -1685,9 +2744,12 @@
           <td class="hide-xs muted" style="white-space:nowrap">${esc(r.accountName || (r.uid ? r.uid.slice(0, 8) : "—"))}</td>
           <td style="white-space:nowrap">
             <span class="status-cell"><span class="dot ${ok ? "is-ok" : "is-error"}"></span>${esc(r.status)}</span>
-            ${r.error ? `<div class="muted" style="font-size:11px;max-width:220px;overflow:hidden;text-overflow:ellipsis">${esc(r.error)}</div>` : ""}
+            ${r.error ? `<div class="muted" title="${esc(r.error)}" style="font-size:11px;max-width:220px;overflow:hidden;text-overflow:ellipsis">${esc(r.error)}</div>` : ""}
           </td>
-          <td class="num">${esc(r.latencyMs)}ms</td>
+          <td class="num">
+            ${esc(r.latencyMs)}ms
+            ${qLabel ? `<div class="muted" style="font-size:11px">${esc(t("requests.queuedMs", { wait: qLabel }))}</div>` : ""}
+          </td>
           <td class="num hide-xs">${cacheCell}</td>
           <td class="num hide-xs">${tokens ? esc(fmtNum(tokens)) : "—"}</td>
         </tr>`;
@@ -1845,15 +2907,14 @@
             ? `<span class="proxy-probe-tag ${probe.ok ? "" : "is-error"}">${esc(probe.text)}</span>`
             : "";
           return `
-          <div class="row-item">
+          <div class="row-item is-clickable" data-proxy-row="${esc(p.id)}" title="${esc(t("common.edit"))}">
             <div class="row-item-main">
               <span class="row-item-title">${esc(p.name)}</span>
               <span class="row-item-sub">${esc(p.url)}</span>
               ${probeHTML}
             </div>
             <div class="row-item-actions">
-              <button type="button" class="btn btn-sm" data-test-proxy="${esc(p.id)}">${esc(t("common.test"))}</button>
-              <button type="button" class="btn btn-sm btn-icon btn-sm-icon" data-proxy-menu="${esc(p.id)}" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false" title="更多操作">${ICONS.more}</button>
+              <button type="button" class="btn-action-text" data-test-proxy="${esc(p.id)}">${esc(t("common.test"))}</button>
               <button type="button" class="switch" role="switch" aria-checked="${p.enabled ? "true" : "false"}" aria-label="${esc(t("proxies.toggleAria", { name: p.name }))}" title="${esc(p.enabled ? t("accounts.toggleOn") : t("accounts.toggleOff"))}" data-toggle-proxy="${esc(p.id)}"><span class="switch-thumb"></span></button>
             </div>
           </div>`;
@@ -1957,15 +3018,20 @@
     if (sum) {
       const total = (state.deviceTokenFeeders || []).length;
       if (!st || !st.configured) {
-        sum.textContent = "尚未配置取票源 · 点击右上角「添加取票源」开始对接";
+        sum.textContent = t("feeders.summaryEmpty");
       } else if (total > 0) {
         const ready = (st.feeders || []).filter((f) => f.ready && !f.error).length;
         const defName = state.defaultFeeder || st.defaultFeeder || "";
-        sum.textContent = `已配置 ${total} 个取票源（${ready} 个就绪）` + (defName ? ` · 默认：${defName}` : "");
+        sum.textContent = t("feeders.summaryConfigured", { total, ready }) +
+          (defName ? t("feeders.summaryDefaultSuffix", { name: defName }) : "");
       } else if (st.loaded) {
-        sum.textContent = `当前使用 ${st.source || st.mode}：${st.masked || "***"}（${st.length || 0}B）`;
+        sum.textContent = t("feeders.summaryFallback", {
+          src: st.source || st.mode,
+          masked: st.masked || "***",
+          len: st.length || 0,
+        });
       } else {
-        sum.textContent = `未就绪：${st.error || "—"}`;
+        sum.textContent = t("feeders.summaryNotReady", { err: st.error || "—" });
       }
     }
   }
@@ -1975,7 +3041,11 @@
     $("#setScheduleMode").value = ov.scheduleMode || "round_robin";
     syncCustomSelect($("#setScheduleMode"));
     $("#setSwitchCool").value = ov.switchCooldownSeconds ?? 60;
-    $("#setConc").value = ov.maxConcurrentPerAccount || 1;
+    $("#setConc").value = ov.maxConcurrentPerAccount || 3;
+    const qwEl = $("#setQueueWait");
+    if (qwEl) qwEl.value = ov.queueWaitSeconds ?? 30;
+    const qmEl = $("#setQueueMax");
+    if (qmEl) qmEl.value = ov.queueMaxSize ?? 32;
     $("#setHold").value = ov.restrictionHoldSeconds ?? 300;
     const dtFile = $("#setDeviceTokenFile");
     if (dtFile) dtFile.value = ov.deviceTokenFile || "";
@@ -1985,7 +3055,381 @@
     state.defaultFeeder = ov.defaultFeeder || "";
     renderDeviceTokenStatus(ov.deviceTokenStatus);
     renderFeeders();
+    renderUpdateProxyOptions();
+    renderUpdatePanel();
     renderLogRefreshUI();
+  }
+
+  function renderUpdateProxyOptions() {
+    const sel = $("#setUpdateProxySlot");
+    if (!sel) return;
+    const ov = state.overview || {};
+    const ust = state.updateStatus || {};
+    const curVal = ust.proxySlot ?? ov.updateProxySlot ?? "";
+    const opts = [
+      { value: "", label: t("update.proxyDirect") },
+      { value: "system", label: t("update.proxySystem") },
+    ];
+    (state.proxies || []).forEach((p) => {
+      if (p && p.id) {
+        opts.push({ value: p.id, label: p.name || p.url || p.id });
+      }
+    });
+    const sig = opts.map((o) => `${o.value}\t${o.label}`).join("\n");
+    if (sel.dataset.sig !== sig) {
+      sel.innerHTML = opts.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("");
+      sel.dataset.sig = sig;
+    }
+    sel.value = opts.some((o) => o.value === curVal) ? curVal : "";
+    syncCustomSelect(sel);
+  }
+
+  function formatUnixTime(ts) {
+    if (!ts) return "";
+    try {
+      return new Date(ts * 1000).toLocaleString(state.lang === "zh-CN" ? "zh-CN" : state.lang === "ru" ? "ru-RU" : "en-US", {
+        month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+      });
+    } catch {
+      return "";
+    }
+  }
+
+  function renderUpdatePanel() {
+    const st = state.updateStatus || {};
+    const ov = state.overview || {};
+    const curVer = st.currentVersion || ov.version || "0.1.0";
+    const commit = st.commit || ov.commit || "";
+    const deployMode = st.deployMode || ov.deployMode || "binary";
+
+    const aboutVer = $("#aboutAppVersion");
+    if (aboutVer) aboutVer.textContent = `v${curVer}`;
+    const aboutMeta = $("#aboutBuildMeta");
+    if (aboutMeta) {
+      const parts = ["codebuddy-cli-proxy"];
+      if (commit) parts.push(commit);
+      if (st.os && st.arch) parts.push(`${st.os}/${st.arch}`);
+      aboutMeta.textContent = parts.join(" · ");
+    }
+
+    const modeTag = $("#updateModeTag");
+    if (modeTag) {
+      modeTag.textContent = deployMode === "docker" ? t("update.modeDocker") : t("update.modeBinary");
+    }
+
+    const badgeBtn = $("#updateBadgeBtn");
+    const badgeLabel = $("#updateBadgeLabel");
+    if (badgeBtn && badgeLabel) {
+      const hasUpd = Boolean(st.updateAvailable && st.latestVersion);
+      badgeBtn.hidden = !hasUpd;
+      if (hasUpd) badgeLabel.textContent = `v${st.latestVersion}`;
+    }
+
+    const lastEl = $("#updateLastChecked");
+    if (lastEl) {
+      const ts = st.lastSuccess || st.lastAttempt || 0;
+      lastEl.textContent = ts ? t("update.lastChecked", { time: formatUnixTime(ts) }) : t("update.neverChecked");
+    }
+
+    const dotEl = $("#updateStatusDot");
+    const textEl = $("#updateStatusText");
+    const latestTag = $("#updateLatestTag");
+    const busyStates = ["downloading", "verifying", "installing", "restarting"];
+    const isBusy = busyStates.includes(st.state) || state.updateReconnecting;
+
+    if (dotEl && textEl) {
+      if (st.state === "failed") {
+        dotEl.className = "dot is-error";
+        textEl.textContent = st.updateAvailable && st.latestVersion
+          ? t("update.available", { latest: st.latestVersion, current: curVer })
+          : t("update.upToDate", { ver: curVer });
+      } else if (isBusy) {
+        dotEl.className = "dot is-cooling";
+        textEl.textContent = state.updateReconnecting
+          ? t("update.stageReconnecting")
+          : t(
+              st.state === "downloading" ? "update.stageDownloading"
+                : st.state === "verifying" ? "update.stageVerifying"
+                  : st.state === "installing" ? "update.stageInstalling"
+                    : "update.stageRestarting"
+            );
+      } else if (st.updateAvailable && st.latestVersion) {
+        dotEl.className = "dot is-cooling";
+        textEl.textContent = t("update.available", { latest: st.latestVersion, current: curVer });
+      } else if (st.lastSuccess) {
+        dotEl.className = "dot is-ready";
+        textEl.textContent = t("update.upToDate", { ver: curVer });
+      } else {
+        dotEl.className = "dot is-ready";
+        textEl.textContent = t("update.notChecked");
+      }
+    }
+
+    if (latestTag) {
+      if (st.latestVersion) {
+        latestTag.hidden = false;
+        latestTag.textContent = `v${st.latestVersion}`;
+      } else {
+        latestTag.hidden = true;
+      }
+    }
+
+    const relLink = $("#updateReleaseLink");
+    if (relLink) {
+      if (st.releaseUrl && /^https?:\/\//i.test(st.releaseUrl)) {
+        relLink.hidden = false;
+        relLink.href = st.releaseUrl;
+      } else {
+        relLink.hidden = true;
+      }
+    }
+
+    const checkBtn = $("#btnCheckUpdate");
+    if (checkBtn) {
+      checkBtn.disabled = Boolean(st.checking || isBusy);
+      checkBtn.textContent = st.checking ? t("update.checkingBtn") : t("update.checkBtn");
+    }
+
+    const installBtn = $("#btnInstallUpdate");
+    if (installBtn) {
+      const canInstall = Boolean(st.updateAvailable && st.canSelfUpdate);
+      installBtn.hidden = !canInstall && !isBusy;
+      installBtn.disabled = Boolean(isBusy || st.checking);
+      installBtn.textContent = isBusy ? t("update.installingBtn") : t("update.installBtn");
+    }
+
+    const errBanner = $("#updateErrorBanner");
+    if (errBanner) {
+      if (st.lastError) {
+        errBanner.hidden = false;
+        errBanner.textContent = st.lastError;
+      } else {
+        errBanner.hidden = true;
+      }
+    }
+
+    const progWrap = $("#updateProgressWrap");
+    const progFill = $("#updateProgressFill");
+    const progText = $("#updateProgressText");
+    const progPct = $("#updateProgressPct");
+    if (progWrap && progFill && progText && progPct) {
+      if (isBusy) {
+        progWrap.hidden = false;
+        let pct = 10;
+        let label = t("update.stageDownloading");
+        if (state.updateReconnecting || st.state === "restarting") {
+          pct = 100;
+          label = state.updateReconnecting ? t("update.stageReconnecting") : t("update.stageRestarting");
+        } else if (st.state === "installing") {
+          pct = 88;
+          label = t("update.stageInstalling");
+        } else if (st.state === "verifying") {
+          pct = 75;
+          label = t("update.stageVerifying");
+        } else if (st.state === "downloading") {
+          const rawPct = Number(st.progressPct || 0);
+          pct = Math.max(8, Math.min(72, Math.round(rawPct * 0.72)));
+          label = t("update.stageDownloading");
+        }
+        progFill.style.width = `${pct}%`;
+        progText.textContent = label;
+        progPct.textContent = `${pct}%`;
+      } else {
+        progWrap.hidden = true;
+      }
+    }
+
+    const dockerBox = $("#updateDockerBox");
+    const dockerReason = $("#updateDockerReason");
+    const dockerCmd = $("#updateDockerCmd");
+    if (dockerBox && dockerReason && dockerCmd) {
+      const showBox = st.updateAvailable && st.canSelfUpdate === false;
+      dockerBox.hidden = !showBox;
+      if (showBox) {
+        const reasonKey = st.selfUpdateReason === "docker_container"
+          ? "update.reasonDocker"
+          : st.selfUpdateReason === "readonly_binary"
+            ? "update.reasonReadonly"
+            : st.selfUpdateReason === "disabled_by_env"
+              ? "update.reasonDisabled"
+              : "update.reasonPlatform";
+        dockerReason.textContent = t(reasonKey);
+        dockerCmd.textContent = st.dockerUpgradeHint || "docker compose pull && docker compose up -d";
+      }
+    }
+
+    const notesDetails = $("#updateNotesDetails");
+    const notesText = $("#updateNotesText");
+    if (notesDetails && notesText) {
+      if (st.releaseNotes && st.releaseNotes.trim()) {
+        notesDetails.hidden = false;
+        notesText.textContent = st.releaseNotes.trim();
+      } else {
+        notesDetails.hidden = true;
+      }
+    }
+
+    const autoEl = $("#setUpdateAutoCheck");
+    if (autoEl) autoEl.checked = Boolean(st.autoCheck ?? ov.updateAutoCheck);
+
+    const hasTok = Boolean(st.hasGithubToken ?? ov.hasUpdateGithubToken);
+    const tokSrc = st.githubTokenSource ?? ov.updateGithubTokenSource ?? "";
+    const tokBadge = $("#updateGithubTokenBadge");
+    if (tokBadge) {
+      tokBadge.hidden = !hasTok;
+      if (hasTok) {
+        tokBadge.textContent = tokSrc === "env" ? t("update.tokenEnvBadge") : t("update.tokenSavedBadge");
+      }
+    }
+    const tokInput = $("#setUpdateGithubToken");
+    if (tokInput) {
+      tokInput.placeholder = hasTok ? t("update.tokenPlaceholderSaved") : t("update.tokenPlaceholder");
+    }
+    const tokClearBtn = $("#btnClearUpdateGithubToken");
+    if (tokClearBtn) {
+      tokClearBtn.hidden = tokSrc !== "config";
+    }
+  }
+
+  async function loadUpdateStatus({ silent = true } = {}) {
+    try {
+      const st = await api("/api/admin/update/status");
+      state.updateStatus = st;
+      if (state.overview) {
+        state.overview.updateAvailable = st.updateAvailable;
+        state.overview.latestVersion = st.latestVersion || "";
+        state.overview.updateAutoCheck = st.autoCheck;
+        state.overview.updateProxySlot = st.proxySlot;
+        state.overview.hasUpdateGithubToken = Boolean(st.hasGithubToken);
+        state.overview.updateGithubTokenSource = st.githubTokenSource || "";
+      }
+      renderUpdateProxyOptions();
+      renderUpdatePanel();
+      if (["downloading", "verifying", "installing", "restarting"].includes(st.state)) {
+        startUpdatePoll();
+      }
+    } catch (e) {
+      if (!silent) showToast(e.message, true);
+    }
+  }
+
+  function stopUpdatePoll() {
+    if (state.updatePollTimer) {
+      clearInterval(state.updatePollTimer);
+      state.updatePollTimer = null;
+    }
+  }
+
+  function startUpdatePoll() {
+    if (state.updatePollTimer) return;
+    state.updatePollTimer = setInterval(async () => {
+      try {
+        const st = await api("/api/admin/update/status");
+        state.updateStatus = st;
+        renderUpdatePanel();
+        if (st.state === "restarting") {
+          stopUpdatePoll();
+          waitForRestartAndReload(st.targetVersion || st.latestVersion || "");
+        } else if (st.state === "failed" || st.state === "idle") {
+          stopUpdatePoll();
+          if (st.state === "failed" && st.lastError) showToast(st.lastError, true);
+        }
+      } catch {
+        stopUpdatePoll();
+        const target = (state.updateStatus && (state.updateStatus.targetVersion || state.updateStatus.latestVersion)) || "";
+        waitForRestartAndReload(target);
+      }
+    }, 800);
+  }
+
+  async function waitForRestartAndReload(targetVersion) {
+    if (state.updateReconnecting) return;
+    state.updateReconnecting = true;
+    renderUpdatePanel();
+    const deadline = Date.now() + 60000;
+    let sawDown = false;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1200));
+      try {
+        const res = await fetch("/health", { cache: "no-store" });
+        if (!res.ok) {
+          sawDown = true;
+          continue;
+        }
+        const health = await res.json();
+        const liveVer = String(health.version || "").replace(/^v/i, "");
+        const target = String(targetVersion || "").replace(/^v/i, "");
+        if ((target && liveVer === target) || (sawDown && liveVer)) {
+          state.updateReconnecting = false;
+          showToast(t("update.toastUpdated", { ver: liveVer || target }), false, true);
+          setTimeout(() => location.reload(), 900);
+          return;
+        }
+      } catch {
+        sawDown = true;
+      }
+    }
+    state.updateReconnecting = false;
+    renderUpdatePanel();
+    showToast(t("update.toastRestartTimeout"), true);
+  }
+
+  async function handleCheckUpdate() {
+    if (state.updateStatus) {
+      state.updateStatus.checking = true;
+      renderUpdatePanel();
+    }
+    try {
+      const st = await api("/api/admin/update/check", { method: "POST" });
+      state.updateStatus = st;
+      if (state.overview) {
+        state.overview.updateAvailable = st.updateAvailable;
+        state.overview.latestVersion = st.latestVersion || "";
+      }
+      renderUpdatePanel();
+      if (st.lastError) {
+        showToast(st.lastError, true);
+      } else if (st.updateAvailable && st.latestVersion) {
+        showToast(t("update.toastFound", { ver: st.latestVersion }), false, true);
+      } else {
+        showToast(t("update.toastUpToDate", { ver: st.currentVersion || "0.1.0" }), false, true);
+      }
+    } catch (e) {
+      if (state.updateStatus) state.updateStatus.checking = false;
+      renderUpdatePanel();
+      showToast(e.message, true);
+    }
+  }
+
+  async function handleInstallUpdate() {
+    const st = state.updateStatus || {};
+    const targetVer = st.latestVersion || "";
+    if (!targetVer) return;
+    const ok = await confirmDialog(
+      t("update.confirmTitle", { ver: targetVer }),
+      t("update.confirmBody")
+    );
+    if (!ok) return;
+    try {
+      const res = await fetch("/api/admin/update/install", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data.status) {
+          state.updateStatus = data.status;
+          renderUpdatePanel();
+        }
+        throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      }
+      state.updateStatus = data;
+      renderUpdatePanel();
+      startUpdatePoll();
+    } catch (e) {
+      showToast(e.message, true);
+    }
   }
 
   function accountLabelByUID(uid) {
@@ -1998,64 +3442,116 @@
     const list = state.deviceTokenFeeders || [];
     const tabCount = $("#tabCountFeeders");
     if (tabCount) tabCount.textContent = String(list.length);
+    const toolbar = $("#feederToolbar");
+    if (toolbar) toolbar.hidden = list.length === 0;
+    const moreWrap = $("#feedersMoreWrap");
+    const moreBtn = $("#btnFeedersShowMore");
     const box = $("#feedersList");
     if (!box) return;
     if (!list.length) {
-      box.innerHTML = `<div class="empty-state">暂无取票源，点击右上角「添加取票源」。</div>`;
+      if (moreWrap) moreWrap.hidden = true;
+      box.innerHTML = `<div class="empty-state">${esc(t("feeders.empty"))}</div>`;
       return;
     }
     const statusMap = {};
     const stFeeders = (state.overview && state.overview.deviceTokenStatus && state.overview.deviceTokenStatus.feeders) || [];
     stFeeders.forEach((sf) => { statusMap[sf.name] = sf; });
 
-    box.innerHTML = list.map((f) => {
+    const q = (state.feederSearch || "").trim().toLowerCase();
+    const filter = state.feederStatusFilter || "all";
+
+    const filtered = list.filter((f) => {
+      const sf = state.feederTests[f.name] || statusMap[f.name] || {};
+      const enabled = f.enabled !== false;
+      const isPendingErr = !!(sf.error && sf.error.includes("待测试"));
+      const isReady = enabled && sf.ready && !sf.error;
+      const isError = enabled && !!sf.error && !isPendingErr;
+      if (filter === "ready" && !isReady) return false;
+      if (filter === "error" && !isError) return false;
+      if (filter === "disabled" && enabled) return false;
+      if (q) {
+        const uids = Array.isArray(f.uids) ? f.uids : [];
+        const hay = [
+          f.name,
+          f.url || "",
+          f.path || "",
+          ...uids,
+          ...uids.map(accountLabelByUID),
+        ].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!filtered.length) {
+      if (moreWrap) moreWrap.hidden = true;
+      box.innerHTML = `<div class="empty-state">${esc(t("feeders.emptyFiltered"))}</div>`;
+      return;
+    }
+
+    const limit = state.feederLimit || 20;
+    const visible = filtered.slice(0, limit);
+    const remaining = filtered.length - visible.length;
+    if (moreWrap && moreBtn) {
+      moreWrap.hidden = remaining <= 0;
+      if (remaining > 0) moreBtn.textContent = t("feeders.showMore", { count: remaining });
+    }
+
+    box.innerHTML = visible.map((f) => {
       const sf = state.feederTests[f.name] || statusMap[f.name] || {};
       const isDefault = state.defaultFeeder && state.defaultFeeder === f.name;
       const enabled = f.enabled !== false;
-      const modeLabel = f.url ? "HTTP" : "文件";
+      const modeLabel = f.url ? "HTTP" : t("feeders.modeFileShort");
       const target = f.url || f.path || "";
-      const keyLabel = f.url ? (f.hasApiKey ? " · 已配密钥" : " · 无密钥") : "";
+      const keyLabel = f.url ? (f.hasApiKey ? t("feeders.hasKey") : t("feeders.noKey")) : "";
+      const isPendingErr = !!(sf.error && sf.error.includes("待测试"));
 
       let dotCls = "";
-      let stateText = "待检测";
+      let stateText = t("feeders.statusPending");
       if (!enabled) {
-        stateText = "已停用";
+        stateText = t("feeders.statusDisabled");
       } else if (sf.ready && !sf.error) {
         dotCls = "is-ready";
         const lat = sf.latencyMs ? ` · ${sf.latencyMs}ms` : "";
         stateText = `${sf.masked || "***"} · ${sf.length || 0}B${lat}`;
       } else if (sf.error) {
-        dotCls = sf.error.includes("待测试") ? "is-warn" : "is-error";
-        stateText = sf.error;
+        dotCls = isPendingErr ? "is-warn" : "is-error";
+        stateText = isPendingErr ? t("feeders.statusPending") : sf.error;
       }
 
       const uids = Array.isArray(f.uids) ? f.uids : [];
-      const pfxs = Array.isArray(f.uidPrefixes) ? f.uidPrefixes : [];
       const bindParts = [];
-      if (uids.length) bindParts.push("绑定账号：" + uids.map(accountLabelByUID).join("、"));
-      if (pfxs.length) bindParts.push("前缀：" + pfxs.join(", "));
-      const bindText = bindParts.length ? bindParts.join(" · ") : (isDefault ? "默认承接未绑定账号" : "暂未绑定账号");
+      let bindTitle = "";
+      if (uids.length) {
+        const labels = uids.map(accountLabelByUID);
+        const fullList = labels.join(t("feeders.listSep"));
+        const shortList = labels.length > 2
+          ? `${labels.slice(0, 2).join(t("feeders.listSep"))} +${labels.length - 2}`
+          : fullList;
+        bindParts.push(t("feeders.bindAccounts", { list: shortList }));
+        bindTitle = t("feeders.bindAccounts", { list: fullList });
+      }
+      const bindText = bindParts.length ? bindParts.join(" · ") : (isDefault ? t("feeders.bindDefault") : t("feeders.bindNone"));
 
       return `
-        <div class="row-item">
+        <div class="row-item is-clickable" data-feeder-row="${esc(f.name)}" title="${esc(t("common.edit"))}">
           <div class="row-item-main">
             <div class="feeder-title-line">
               <span class="feeder-status-dot ${dotCls}" aria-hidden="true"></span>
               <span class="row-item-title">${esc(f.name)}</span>
-              ${isDefault ? `<span class="feeder-default-tag">默认</span>` : ""}
+              ${isDefault ? `<span class="feeder-default-tag">${esc(t("feeders.defaultTag"))}</span>` : ""}
               <span class="muted feeder-mode-meta">${esc(modeLabel)}${esc(keyLabel)}</span>
             </div>
             <span class="row-item-sub mono">${esc(target)}</span>
             <div class="feeder-meta-line">
-              <span class="mono ${sf.error && !sf.error.includes("待测试") ? "feeder-err-text" : ""}">${esc(stateText)}</span>
+              <span class="mono ${sf.error && !isPendingErr ? "feeder-err-text" : ""}">${esc(stateText)}</span>
               <span class="feeder-sep">·</span>
-              <span class="feeder-bind-text">${esc(bindText)}</span>
+              <span class="feeder-bind-text"${bindTitle ? ` title="${esc(bindTitle)}"` : ""}>${esc(bindText)}</span>
             </div>
           </div>
           <div class="row-item-actions feeder-actions">
-            <button type="button" class="btn btn-sm" data-feeder-test="${esc(f.name)}">测试</button>
-            <button type="button" class="btn btn-sm btn-icon btn-sm-icon" data-feeder-menu="${esc(f.name)}" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false" title="更多操作">${ICONS.more}</button>
-            <button type="button" class="switch" role="switch" aria-checked="${enabled ? "true" : "false"}" aria-label="切换 ${esc(f.name)} 启用状态" data-feeder-toggle="${esc(f.name)}"><span class="switch-thumb"></span></button>
+            <button type="button" class="btn-action-text" data-feeder-test="${esc(f.name)}">${esc(t("common.test"))}</button>
+            <button type="button" class="switch" role="switch" aria-checked="${enabled ? "true" : "false"}" aria-label="${esc(t("feeders.toggleAria", { name: f.name }))}" data-feeder-toggle="${esc(f.name)}"><span class="switch-thumb"></span></button>
           </div>
         </div>`;
     }).join("");
@@ -2073,22 +3569,50 @@
     if (ff) ff.hidden = m !== "file";
   }
 
-  function renderFeederAccountsPicker(selectedUIDs) {
+  function updateFeederPickedMeta() {
+    const n = state.feederSelectedUIDs ? state.feederSelectedUIDs.size : 0;
+    const countEl = $("#feederPickedCount");
+    const clearBtn = $("#feederClearPickedBtn");
+    if (countEl) countEl.textContent = n > 0 ? t("feeders.pickedCount", { n }) : "";
+    if (clearBtn) clearBtn.hidden = n === 0;
+  }
+
+  function renderFeederAccountsPicker() {
     const box = $("#feederAccountsPicker");
     if (!box) return;
-    const set = new Set(selectedUIDs || []);
     const accts = state.accounts || [];
+    const searchEl = $("#feederAccountSearch");
+    if (searchEl) searchEl.hidden = accts.length < 6;
+    updateFeederPickedMeta();
     if (!accts.length) {
-      box.innerHTML = `<span class="muted" style="font-size:12px">当前还没有导入账号，可先保存并设为默认取票源。</span>`;
+      box.innerHTML = `<span class="muted" style="font-size:12px">${esc(t("feeders.noAccountsHint"))}</span>`;
       return;
     }
-    box.innerHTML = accts.map((a) => {
+    const otherBound = {};
+    (state.deviceTokenFeeders || []).forEach((f) => {
+      if (f.name === state.editingFeederName) return;
+      (Array.isArray(f.uids) ? f.uids : []).forEach((uid) => {
+        if (!otherBound[uid]) otherBound[uid] = f.name;
+      });
+    });
+    const q = (state.feederAccountSearch || "").trim().toLowerCase();
+    const visible = q
+      ? accts.filter((a) => `${a.nickname || ""} ${a.email || ""} ${a.uid || ""}`.toLowerCase().includes(q))
+      : accts;
+    if (!visible.length) {
+      box.innerHTML = `<span class="muted" style="font-size:12px">${esc(t("feeders.accountNoMatch"))}</span>`;
+      return;
+    }
+    const selected = state.feederSelectedUIDs || new Set();
+    box.innerHTML = visible.map((a) => {
       const label = a.nickname || a.email || a.uid.slice(0, 12);
       const shortUID = a.uid.length > 14 ? a.uid.slice(0, 8) + "…" + a.uid.slice(-4) : a.uid;
+      const other = otherBound[a.uid];
       return `
         <label class="feeder-account-opt">
-          <input type="checkbox" value="${esc(a.uid)}" ${set.has(a.uid) ? "checked" : ""}>
+          <input type="checkbox" value="${esc(a.uid)}" ${selected.has(a.uid) ? "checked" : ""}>
           <span>${esc(label)}</span>
+          ${other ? `<span class="feeder-account-other">${esc(t("feeders.boundToOther", { name: other }))}</span>` : ""}
           <span class="feeder-account-uid mono">${esc(shortUID)}</span>
         </label>`;
     }).join("");
@@ -2105,7 +3629,7 @@
   function openFeederModal(name) {
     const existing = name ? (state.deviceTokenFeeders || []).find((f) => f.name === name) : null;
     state.editingFeederName = existing ? existing.name : null;
-    $("#feederModalTitle").textContent = existing ? `编辑取票源 · ${existing.name}` : "添加取票源";
+    $("#feederModalTitle").textContent = existing ? t("feeders.modalEditTitle", { name: existing.name }) : t("feeders.modalAddTitle");
     const nameEl = $("#feederNameInput");
     nameEl.value = existing ? existing.name : "";
     nameEl.disabled = !!existing;
@@ -2114,13 +3638,18 @@
     $("#feederUrlInput").value = existing ? (existing.url || "") : "";
     const keyEl = $("#feederApiKeyInput");
     keyEl.value = "";
-    keyEl.placeholder = existing && existing.hasApiKey ? "已保存密钥（留空表示不修改）" : "留空表示不启用密钥";
+    keyEl.placeholder = existing && existing.hasApiKey ? t("feeders.apiKeySavedPlaceholder") : t("feeders.apiKeyPlaceholder");
     $("#feederClearKeyWrap").hidden = !(existing && existing.hasApiKey);
     $("#feederClearKeyInput").checked = false;
     $("#feederPathInput").value = existing ? (existing.path || "") : "";
-    $("#feederPrefixesInput").value = existing && Array.isArray(existing.uidPrefixes) ? existing.uidPrefixes.join(", ") : "";
     $("#feederDefaultInput").checked = existing ? state.defaultFeeder === existing.name : !(state.deviceTokenFeeders || []).length;
-    renderFeederAccountsPicker(existing ? existing.uids : []);
+    const feederDelBtn = $("#feederDeleteBtn");
+    if (feederDelBtn) feederDelBtn.hidden = !existing;
+    state.feederSelectedUIDs = new Set(existing && Array.isArray(existing.uids) ? existing.uids : []);
+    state.feederAccountSearch = "";
+    const accSearchEl = $("#feederAccountSearch");
+    if (accSearchEl) accSearchEl.value = "";
+    renderFeederAccountsPicker();
     showFeederModalMsg("", false);
     openModal("#feederModal");
     (existing ? (mode === "http" ? $("#feederUrlInput") : $("#feederPathInput")) : nameEl).focus();
@@ -2133,9 +3662,7 @@
     const apiKey = mode === "http" ? ($("#feederApiKeyInput").value || "").trim() : "";
     const clearApiKey = mode === "http" && !!$("#feederClearKeyInput").checked;
     const path = mode === "file" ? ($("#feederPathInput").value || "").trim() : "";
-    const uids = Array.from($$("#feederAccountsPicker input[type='checkbox']:checked")).map((c) => c.value);
-    const pfxRaw = ($("#feederPrefixesInput").value || "").trim();
-    const uidPrefixes = pfxRaw ? pfxRaw.split(",").map((s) => s.trim()).filter(Boolean) : [];
+    const uids = Array.from(state.feederSelectedUIDs || []);
     const existing = state.editingFeederName
       ? (state.deviceTokenFeeders || []).find((f) => f.name === state.editingFeederName)
       : null;
@@ -2146,7 +3673,7 @@
       clearApiKey,
       path,
       uids,
-      uidPrefixes,
+      uidPrefixes: [],
       enabled: existing ? existing.enabled !== false : true,
       setDefault: !!$("#feederDefaultInput").checked,
     };
@@ -2310,6 +3837,8 @@
     const entries = Object.entries(acc.previewHeaders || {}).sort(([a], [b]) => a.localeCompare(b));
     $("#drawerHeaders").innerHTML = entries.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
 
+    loadDrawerUsage(uid);
+
     const bd = $("#drawerBackdrop");
     const dr = $("#inspectorDrawer");
     bd.hidden = false;
@@ -2318,6 +3847,137 @@
       bd.classList.add("is-open");
       dr.classList.add("is-open");
     });
+  }
+
+  function buildUsageLineSVG(hourly) {
+    const pts = (Array.isArray(hourly) ? hourly : []).map((h) => ({
+      label: h.label || "",
+      tokens: (Number(h.promptTokens) || 0) + (Number(h.completionTokens) || 0),
+      requests: Number(h.requests) || 0,
+      errors: Number(h.errors) || 0,
+    }));
+    const maxTok = pts.reduce((m, p) => Math.max(m, p.tokens), 0);
+    if (!pts.length || maxTok <= 0) {
+      return `<div class="usage-chart-empty">${esc(t("drawer.usageEmpty"))}</div>`;
+    }
+    const W = 400;
+    const H = 104;
+    const padX = 6;
+    const padY = 10;
+    const innerW = W - padX * 2;
+    const innerH = H - padY * 2;
+    const stepX = pts.length > 1 ? innerW / (pts.length - 1) : 0;
+
+    const coords = pts.map((p, i) => {
+      const x = padX + stepX * i;
+      const y = padY + innerH * (1 - p.tokens / maxTok);
+      return { x, y, ...p };
+    });
+
+    const linePath = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+    const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${(padY + innerH).toFixed(1)} L${coords[0].x.toFixed(1)},${(padY + innerH).toFixed(1)} Z`;
+
+    const midY = (padY + innerH / 2).toFixed(1);
+    const botY = (padY + innerH).toFixed(1);
+    const dots = coords
+      .filter((c) => c.tokens > 0 || c.requests > 0)
+      .map((c) => {
+        const tip = `${c.label} · ${fmtCompact(c.tokens)} tok · ${c.requests} req${c.errors ? ` (${c.errors} err)` : ""}`;
+        return `<circle class="usage-chart-dot${c.errors ? " is-err" : ""}" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3"><title>${esc(tip)}</title></circle>`;
+      }).join("");
+
+    const firstLabel = pts[0].label;
+    const midLabel = pts[Math.floor(pts.length / 2)].label;
+    const lastLabel = pts[pts.length - 1].label;
+
+    return `
+      <div class="usage-chart-wrap">
+        <svg class="usage-chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Token usage trend">
+          <line class="usage-chart-grid" x1="${padX}" y1="${padY}" x2="${W - padX}" y2="${padY}"></line>
+          <line class="usage-chart-grid" x1="${padX}" y1="${midY}" x2="${W - padX}" y2="${midY}"></line>
+          <line class="usage-chart-grid" x1="${padX}" y1="${botY}" x2="${W - padX}" y2="${botY}"></line>
+          <path class="usage-chart-area" d="${areaPath}"></path>
+          <path class="usage-chart-line" d="${linePath}"></path>
+          ${dots}
+        </svg>
+        <div class="usage-chart-axis">
+          <span>${esc(firstLabel)}</span>
+          <span>${esc(midLabel)}</span>
+          <span>${esc(t("drawer.usagePeak", { val: fmtCompact(maxTok) }))}</span>
+          <span>${esc(lastLabel)}</span>
+        </div>
+      </div>`;
+  }
+
+  function renderDrawerUsage(data) {
+    const body = $("#drawerUsageBody");
+    if (!body) return;
+    const sum = (data && data.summary) || {};
+    const totalReq = Number(sum.requests) || 0;
+    const totalTok = Number(sum.totalTokens) || 0;
+    const inTok = Number(sum.promptTokens) || 0;
+    const outTok = Number(sum.completionTokens) || 0;
+    const cacheRate = Number(sum.cacheHitRate) || 0;
+    const okRate = Number(sum.successRate) || 0;
+    const ttft = Number(sum.avgTtftMs) || 0;
+    const models = (data && Array.isArray(data.byModel) ? data.byModel : []).slice(0, 5);
+
+    const metricsHTML = `
+      <div class="drawer-usage-metrics">
+        <div class="drawer-usage-metric">
+          <span class="drawer-usage-metric-label">${esc(t("drawer.usageTotalTokens"))}</span>
+          <span class="drawer-usage-metric-val">${esc(fmtCompact(totalTok))}</span>
+          <span class="drawer-usage-metric-sub">${ttft > 0 ? esc(t("drawer.usageAvgTtft", { ms: ttft })) : "—"}</span>
+        </div>
+        <div class="drawer-usage-metric">
+          <span class="drawer-usage-metric-label">${esc(t("drawer.usageInputOutput"))}</span>
+          <span class="drawer-usage-metric-val">${esc(fmtCompact(inTok))} / ${esc(fmtCompact(outTok))}</span>
+          <span class="drawer-usage-metric-sub">${sum.reasoningTokens ? `R ${esc(fmtCompact(sum.reasoningTokens))}` : "—"}</span>
+        </div>
+        <div class="drawer-usage-metric">
+          <span class="drawer-usage-metric-label">${esc(t("drawer.usageCacheHit"))}</span>
+          <span class="drawer-usage-metric-val">${esc(cacheRate.toFixed(1))}%</span>
+          <span class="drawer-usage-metric-sub">${esc(fmtCompact(sum.cachedTokens || 0))}</span>
+        </div>
+        <div class="drawer-usage-metric">
+          <span class="drawer-usage-metric-label">${esc(t("drawer.usageRequests"))}</span>
+          <span class="drawer-usage-metric-val">${esc(fmtNum(totalReq))}</span>
+          <span class="drawer-usage-metric-sub">${totalReq > 0 ? esc(t("drawer.usageReqSub", { rate: okRate })) : "—"}</span>
+        </div>
+      </div>`;
+
+    const chartHTML = totalReq > 0
+      ? buildUsageLineSVG(data.hourly)
+      : `<div class="usage-chart-empty">${esc(t("drawer.usageEmpty"))}</div>`;
+
+    const modelsHTML = models.length
+      ? `<div class="usage-model-list">${models.map((m) => `
+          <div class="usage-model-row">
+            <span class="usage-model-name mono" title="${esc(m.model)}">${esc(m.model)}</span>
+            <span class="usage-model-val mono">${esc(fmtCompact(m.totalTokens || 0))} · ${esc(t("drawer.usageModelReqs", { n: m.requests || 0 }))}</span>
+          </div>`).join("")}</div>`
+      : "";
+
+    body.innerHTML = metricsHTML + chartHTML + modelsHTML;
+  }
+
+  async function loadDrawerUsage(uid) {
+    const body = $("#drawerUsageBody");
+    if (!body || !uid) return;
+    const range = state.drawerUsageRange || "24h";
+    $$("[data-drawer-usage-range]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.drawerUsageRange === range);
+    });
+    const seq = (state.drawerUsageReqSeq = (state.drawerUsageReqSeq || 0) + 1);
+    body.innerHTML = `<div class="usage-chart-empty">${esc(t("drawer.usageLoading"))}</div>`;
+    try {
+      const data = await api(`/api/admin/stats?range=${encodeURIComponent(range)}&uid=${encodeURIComponent(uid)}`);
+      if (seq !== state.drawerUsageReqSeq || state.selectedUID !== uid) return;
+      renderDrawerUsage(data);
+    } catch (err) {
+      if (seq !== state.drawerUsageReqSeq || state.selectedUID !== uid) return;
+      body.innerHTML = `<div class="usage-chart-empty">${esc(t("drawer.usageLoadErr"))}: ${esc(err.message)}</div>`;
+    }
   }
 
   function closeInspector() {
@@ -2709,7 +4369,7 @@
     $("#langToggleBtn")?.addEventListener("click", toggleLang);
 
     $$("[data-set-lang]").forEach((btn) => {
-      btn.addEventListener("click", () => applyLang(btn.dataset.setLang));
+      btn.addEventListener("click", () => applyLang(btn.dataset.setLang, true));
     });
     $$("[data-set-theme]").forEach((btn) => {
       btn.addEventListener("click", () => applyTheme(btn.dataset.setTheme));
@@ -2885,7 +4545,65 @@
       refreshAll();
     });
 
+    async function saveAccountPriority(uid, rawVal) {
+      const n = Math.round(Number(rawVal));
+      if (!Number.isFinite(n) || n < -100 || n > 100) {
+        showToast(t("accounts.priorityInvalid"), true);
+        renderAccounts();
+        return;
+      }
+      const cur = state.accounts.find((a) => a.uid === uid);
+      if (cur && Number(cur.priority || 0) === n) return;
+      try {
+        const res = await api(`/api/admin/accounts/${encodeURIComponent(uid)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ priority: n }),
+        });
+        state.accounts = res.accounts || [];
+        renderAccounts();
+        if (state.selectedUID === uid && $("#drawerPriority")) {
+          $("#drawerPriority").value = String(n);
+        }
+        showToast(t("accounts.priorityUpdated", { val: n > 0 ? `+${n}` : String(n) }), false, true);
+      } catch (err) {
+        showToast(err.message, true);
+        renderAccounts();
+      }
+    }
+
+    $("#accountsTbody").addEventListener("change", (e) => {
+      const inp = e.target.closest("[data-pri-input]");
+      if (!inp) return;
+      e.stopPropagation();
+      saveAccountPriority(inp.dataset.priInput, inp.value);
+    });
+
+    $("#accountsTbody").addEventListener("keydown", (e) => {
+      const inp = e.target.closest("[data-pri-input]");
+      if (!inp) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        inp.blur();
+      } else if (e.key === "Escape") {
+        renderAccounts();
+      }
+    });
+
     $("#accountsTbody").addEventListener("click", async (e) => {
+      if (e.target.closest("[data-pri-input]")) {
+        e.stopPropagation();
+        return;
+      }
+      const priBtn = e.target.closest("[data-pri-step]");
+      if (priBtn) {
+        e.stopPropagation();
+        const uid = priBtn.dataset.priUid;
+        const delta = Number(priBtn.dataset.priStep) || 0;
+        const cur = state.accounts.find((a) => a.uid === uid);
+        const next = Math.max(-100, Math.min(100, Number((cur && cur.priority) || 0) + delta));
+        saveAccountPriority(uid, next);
+        return;
+      }
       const copyBtn = e.target.closest("[data-copy-uid]");
       if (copyBtn) {
         e.stopPropagation();
@@ -2917,6 +4635,12 @@
     /* Drawer */
     $("#drawerCloseBtn").addEventListener("click", closeInspector);
     $("#drawerBackdrop").addEventListener("click", closeInspector);
+    $$("[data-drawer-usage-range]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.drawerUsageRange = btn.dataset.drawerUsageRange || "24h";
+        if (state.selectedUID) loadDrawerUsage(state.selectedUID);
+      });
+    });
 
     $("#btnSaveAccountMeta").addEventListener("click", async () => {
       if (!state.selectedUID) return;
@@ -3080,11 +4804,14 @@
       try {
         const res = await api("/api/admin/accounts/import", { method: "POST", body: raw });
         state.accounts = res.accounts || [];
+        if (Array.isArray(res.deviceTokenFeeders)) applyFeederResponse(res);
         $("#importTextarea").value = "";
         closeModal("#importModal");
         renderAccounts();
         refreshAll();
-        showToast(t("import.done", { added: res.added, updated: res.updated }), false, true);
+        let msg = t("import.done", { added: res.added, updated: res.updated });
+        if (res.autoBoundFeeders > 0) msg += t("import.autoBound", { n: res.autoBoundFeeders });
+        showToast(msg, false, true);
       } catch (err) {
         errEl.textContent = err.message;
         errEl.hidden = false;
@@ -3198,37 +4925,17 @@
         renderProxies();
         return;
       }
-      const menuBtn = e.target.closest("[data-proxy-menu]");
-      if (menuBtn) {
-        const id = menuBtn.dataset.proxyMenu;
+      const row = e.target.closest("[data-proxy-row]");
+      if (row && !e.target.closest("[data-toggle-proxy]")) {
+        const id = row.dataset.proxyRow;
         const slot = state.proxies.find((x) => x.id === id);
         if (!slot) return;
-        openRowMenu(menuBtn, [
-          {
-            label: t("common.edit"),
-            onClick: () => {
-              state.editingProxyId = slot.id;
-              $("#editProxyName").value = slot.name || "";
-              $("#editProxyUrl").value = slot.url || "";
-              $("#editProxyError").hidden = true;
-              openModal("#editProxyModal");
-              setTimeout(() => $("#editProxyName").focus(), 60);
-            },
-          },
-          { divider: true },
-          {
-            label: t("common.delete"),
-            danger: true,
-            onClick: async () => {
-              const ok = await confirmDialog(t("proxies.deleteTitle"), t("proxies.deleteConfirm"));
-              if (!ok) return;
-              const res = await api(`/api/admin/proxies/${encodeURIComponent(id)}`, { method: "DELETE" });
-              state.proxies = res.proxies || [];
-              renderProxies();
-              showToast(t("proxies.deleted"), false, true);
-            },
-          },
-        ]);
+        state.editingProxyId = slot.id;
+        $("#editProxyName").value = slot.name || "";
+        $("#editProxyUrl").value = slot.url || "";
+        $("#editProxyError").hidden = true;
+        openModal("#editProxyModal");
+        setTimeout(() => $("#editProxyName").focus(), 60);
         return;
       }
       const sw = e.target.closest("[data-toggle-proxy]");
@@ -3263,6 +4970,22 @@
       state.editingProxyId = null;
       closeModal("#editProxyModal");
     });
+    $("#editProxyDeleteBtn")?.addEventListener("click", async () => {
+      const id = state.editingProxyId;
+      if (!id) return;
+      const ok = await confirmDialog(t("proxies.deleteTitle"), t("proxies.deleteConfirm"));
+      if (!ok) return;
+      try {
+        const res = await api(`/api/admin/proxies/${encodeURIComponent(id)}`, { method: "DELETE" });
+        state.proxies = res.proxies || [];
+        state.editingProxyId = null;
+        closeModal("#editProxyModal");
+        renderProxies();
+        showToast(t("proxies.deleted"), false, true);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
 
     $("#editProxyForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -3294,13 +5017,100 @@
       }
     });
 
+    $("#updateBadgeBtn")?.addEventListener("click", () => {
+      setView("access");
+      setAccessTab("about");
+    });
+    $("#btnCheckUpdate")?.addEventListener("click", handleCheckUpdate);
+    $("#btnInstallUpdate")?.addEventListener("click", handleInstallUpdate);
+    $("#setUpdateAutoCheck")?.addEventListener("change", async (e) => {
+      const enabled = Boolean(e.target.checked);
+      try {
+        const res = await api("/api/admin/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ updateAutoCheck: enabled }),
+        });
+        if (state.overview) state.overview.updateAutoCheck = Boolean(res.updateAutoCheck);
+        if (state.updateStatus) state.updateStatus.autoCheck = Boolean(res.updateAutoCheck);
+        renderUpdatePanel();
+        showToast(t(enabled ? "update.toastAutoOn" : "update.toastAutoOff"), false, true);
+      } catch (err) {
+        e.target.checked = !enabled;
+        showToast(err.message, true);
+      }
+    });
+    $("#setUpdateProxySlot")?.addEventListener("change", async (e) => {
+      const slot = String(e.target.value || "");
+      try {
+        const res = await api("/api/admin/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ updateProxySlot: slot }),
+        });
+        if (state.overview) state.overview.updateProxySlot = res.updateProxySlot || "";
+        if (state.updateStatus) state.updateStatus.proxySlot = res.updateProxySlot || "";
+        showToast(t("update.toastProxySaved"), false, true);
+      } catch (err) {
+        renderUpdateProxyOptions();
+        showToast(err.message, true);
+      }
+    });
+    $("#btnSaveUpdateGithubToken")?.addEventListener("click", async () => {
+      const input = $("#setUpdateGithubToken");
+      const val = String(input?.value || "").trim();
+      if (!val) {
+        showToast(t("update.tokenEmptyWarn"), true);
+        return;
+      }
+      try {
+        const res = await api("/api/admin/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ updateGithubToken: val }),
+        });
+        if (input) input.value = "";
+        if (state.overview) {
+          state.overview.hasUpdateGithubToken = Boolean(res.hasUpdateGithubToken);
+          state.overview.updateGithubTokenSource = res.updateGithubTokenSource || "";
+        }
+        if (state.updateStatus) {
+          state.updateStatus.hasGithubToken = Boolean(res.hasUpdateGithubToken);
+          state.updateStatus.githubTokenSource = res.updateGithubTokenSource || "";
+        }
+        renderUpdatePanel();
+        showToast(t("update.tokenSavedToast"), false, true);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+    $("#btnClearUpdateGithubToken")?.addEventListener("click", async () => {
+      try {
+        const res = await api("/api/admin/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ updateGithubToken: "" }),
+        });
+        if (state.overview) {
+          state.overview.hasUpdateGithubToken = Boolean(res.hasUpdateGithubToken);
+          state.overview.updateGithubTokenSource = res.updateGithubTokenSource || "";
+        }
+        if (state.updateStatus) {
+          state.updateStatus.hasGithubToken = Boolean(res.hasUpdateGithubToken);
+          state.updateStatus.githubTokenSource = res.updateGithubTokenSource || "";
+        }
+        renderUpdatePanel();
+        showToast(t("update.tokenClearedToast"), false, true);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
     $("#settingsForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const body = {
         defaultRealm: "cn",
         scheduleMode: $("#setScheduleMode").value || "round_robin",
         switchCooldownSeconds: Number($("#setSwitchCool").value || 0),
-        maxConcurrentPerAccount: Number($("#setConc").value || 1),
+        maxConcurrentPerAccount: Number($("#setConc").value || 3),
+        queueWaitSeconds: Number($("#setQueueWait")?.value ?? 30),
+        queueMaxSize: Number($("#setQueueMax")?.value ?? 32),
         restrictionHoldSeconds: Number($("#setHold").value || 0),
       };
       const np = $("#setNewPassword").value.trim();
@@ -3319,8 +5129,112 @@
     $("#btnGoFeedersTab")?.addEventListener("click", () => setAccessTab("feeders"));
     $("#btnOpenAddFeeder")?.addEventListener("click", () => openFeederModal(null));
     $("#feederCancelBtn")?.addEventListener("click", () => closeModal("#feederModal"));
+    $("#feederDeleteBtn")?.addEventListener("click", async () => {
+      const name = state.editingFeederName;
+      if (!name) return;
+      const ok = await confirmDialog(t("feeders.deleteTitle", { name }), t("feeders.deleteConfirm"));
+      if (!ok) return;
+      try {
+        const res = await api("/api/admin/device-token/feeders/" + encodeURIComponent(name), { method: "DELETE" });
+        delete state.feederTests[name];
+        state.editingFeederName = null;
+        closeModal("#feederModal");
+        applyFeederResponse(res);
+        showToast(t("feeders.deleted", { name }), false, true);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+    $("#btnOpenImportFeeders")?.addEventListener("click", () => {
+      const errEl = $("#importFeedersError");
+      if (errEl) errEl.hidden = true;
+      openModal("#importFeedersModal");
+      setTimeout(() => $("#importFeedersTextarea")?.focus(), 80);
+    });
+    $("#importFeedersCancelBtn")?.addEventListener("click", () => closeModal("#importFeedersModal"));
+    $("#importFeedersModal")?.addEventListener("click", (e) => {
+      if (e.target === $("#importFeedersModal")) closeModal("#importFeedersModal");
+    });
+    $("#importFeedersDropZone")?.addEventListener("click", () => $("#importFeedersFileInput")?.click());
+    $("#importFeedersFileInput")?.addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      $("#importFeedersTextarea").value = await f.text();
+      e.target.value = "";
+    });
+    $("#importFeedersDropZone")?.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      $("#importFeedersDropZone").classList.add("is-drag");
+    });
+    $("#importFeedersDropZone")?.addEventListener("dragleave", () => $("#importFeedersDropZone").classList.remove("is-drag"));
+    $("#importFeedersDropZone")?.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      $("#importFeedersDropZone").classList.remove("is-drag");
+      const f = e.dataTransfer?.files?.[0];
+      if (f) $("#importFeedersTextarea").value = await f.text();
+    });
+    $("#importFeedersSubmitBtn")?.addEventListener("click", async () => {
+      const errEl = $("#importFeedersError");
+      const btn = $("#importFeedersSubmitBtn");
+      errEl.hidden = true;
+      const raw = ($("#importFeedersTextarea")?.value || "").trim();
+      if (!raw) {
+        errEl.textContent = t("feeders.importEmptyErr");
+        errEl.hidden = false;
+        shake($("#importFeedersModal .modal-card"));
+        return;
+      }
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api("/api/admin/device-token/feeders/import", { method: "POST", body: raw });
+        applyFeederResponse(res);
+        $("#importFeedersTextarea").value = "";
+        closeModal("#importFeedersModal");
+        showToast(t("feeders.importDone", { added: res.added || 0, updated: res.updated || 0 }), false, true);
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.hidden = false;
+        shake($("#importFeedersModal .modal-card"));
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
     $$("[data-feeder-mode]").forEach((btn) => {
       btn.addEventListener("click", () => setFeederMode(btn.dataset.feederMode));
+    });
+
+    $("#feederSearchInput")?.addEventListener("input", (e) => {
+      state.feederSearch = e.target.value || "";
+      state.feederLimit = 20;
+      renderFeeders();
+    });
+    $$("[data-feeder-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.feederStatusFilter = btn.dataset.feederFilter || "all";
+        state.feederLimit = 20;
+        $$("[data-feeder-filter]").forEach((b) => b.classList.toggle("is-active", b === btn));
+        renderFeeders();
+      });
+    });
+    $("#btnFeedersShowMore")?.addEventListener("click", () => {
+      state.feederLimit = (state.feederLimit || 20) + 20;
+      renderFeeders();
+    });
+    $("#feederAccountSearch")?.addEventListener("input", (e) => {
+      state.feederAccountSearch = e.target.value || "";
+      renderFeederAccountsPicker();
+    });
+    $("#feederAccountsPicker")?.addEventListener("change", (e) => {
+      const cb = e.target.closest("input[type='checkbox']");
+      if (!cb) return;
+      if (!state.feederSelectedUIDs) state.feederSelectedUIDs = new Set();
+      if (cb.checked) state.feederSelectedUIDs.add(cb.value);
+      else state.feederSelectedUIDs.delete(cb.value);
+      updateFeederPickedMeta();
+    });
+    $("#feederClearPickedBtn")?.addEventListener("click", () => {
+      state.feederSelectedUIDs = new Set();
+      renderFeederAccountsPicker();
     });
 
     $("#btnReloadAllFeeders")?.addEventListener("click", async () => {
@@ -3334,7 +5248,7 @@
           renderDeviceTokenStatus(res.deviceTokenStatus);
           renderFeeders();
         }
-        showToast("已完成全部检测", false, true);
+        showToast(t("feeders.checkAllDone"), false, true);
       } catch (err) {
         showToast(err.message, true);
       } finally {
@@ -3352,7 +5266,7 @@
           }),
         });
         applyFeederResponse(res);
-        showToast("已保存备用设置", false, true);
+        showToast(t("feeders.advancedSaved"), false, true);
       } catch (err) {
         showToast(err.message, true);
       }
@@ -3365,7 +5279,7 @@
           body: JSON.stringify({ deviceTokenIntl: !!$("#setDeviceTokenIntl").checked }),
         });
         applyFeederResponse(res);
-        showToast("国际版开关已更新", false, true);
+        showToast(t("feeders.intlUpdated"), false, true);
       } catch (err) {
         showToast(err.message, true);
       }
@@ -3389,9 +5303,9 @@
         const ts = res && res.status;
         if (ts && ts.ready && !ts.error) {
           const lat = ts.latencyMs ? ` · ${ts.latencyMs}ms` : "";
-          showFeederModalMsg(`连接成功：${ts.masked}（${ts.length}B${lat}）`, true);
+          showFeederModalMsg(t("feeders.testSuccess", { masked: ts.masked, len: ts.length, lat }), true);
         } else {
-          showFeederModalMsg(`连接失败：${(ts && ts.error) || "未返回有效票据"}`, false);
+          showFeederModalMsg(t("feeders.testFail", { err: (ts && ts.error) || t("feeders.testNoToken") }), false);
         }
       } catch (err) {
         showFeederModalMsg(err.message, false);
@@ -3404,15 +5318,15 @@
       e.preventDefault();
       const payload = readFeederModalPayload();
       if (!payload.name) {
-        showFeederModalMsg("请填写名称", false);
+        showFeederModalMsg(t("feeders.errNoName"), false);
         return;
       }
       if (state.feederMode === "http" && !payload.url) {
-        showFeederModalMsg("请填写 HTTP 接口地址", false);
+        showFeederModalMsg(t("feeders.errNoUrl"), false);
         return;
       }
       if (state.feederMode === "file" && !payload.path) {
-        showFeederModalMsg("请填写本地文件绝对路径", false);
+        showFeederModalMsg(t("feeders.errNoPath"), false);
         return;
       }
       const btn = $("#feederSaveBtn");
@@ -3427,11 +5341,11 @@
         applyFeederResponse(res);
         closeModal("#feederModal");
         if (res.testStatus && res.testStatus.ready && !res.testStatus.error) {
-          showToast(`已保存并连通：${payload.name}`, false, true);
+          showToast(t("feeders.savedAndOk", { name: payload.name }), false, true);
         } else if (res.testStatus && res.testStatus.error) {
-          showToast(`已保存，但检测失败：${res.testStatus.error}`, true);
+          showToast(t("feeders.savedTestFail", { err: res.testStatus.error }), true);
         } else {
-          showToast(`已保存：${payload.name}`, false, true);
+          showToast(t("feeders.savedOnly", { name: payload.name }), false, true);
         }
       } catch (err) {
         showFeederModalMsg(err.message, false);
@@ -3453,9 +5367,9 @@
           if (res.status) state.feederTests[name] = res.status;
           applyFeederResponse(res);
           if (res.ok) {
-            showToast(`${name} 连通正常`, false, true);
+            showToast(t("feeders.rowTestOk", { name }), false, true);
           } else {
-            showToast(`${name} 检测失败：${(res.status && res.status.error) || "未知错误"}`, true);
+            showToast(t("feeders.rowTestFail", { name, err: (res.status && res.status.error) || t("feeders.unknownErr") }), true);
           }
         } catch (err) {
           showToast(err.message, true);
@@ -3464,53 +5378,9 @@
         }
         return;
       }
-      const menuBtn = e.target.closest("[data-feeder-menu]");
-      if (menuBtn) {
-        const name = menuBtn.dataset.feederMenu;
-        const f = (state.deviceTokenFeeders || []).find((x) => x.name === name);
-        if (!f) return;
-        const isDefault = state.defaultFeeder && state.defaultFeeder === f.name;
-        const enabled = f.enabled !== false;
-        const items = [];
-        if (!isDefault && enabled) {
-          items.push({
-            label: "设为默认",
-            onClick: async () => {
-              try {
-                const res = await api("/api/admin/device-token/default-feeder", {
-                  method: "POST",
-                  body: JSON.stringify({ name }),
-                });
-                applyFeederResponse(res);
-                showToast(`已将 ${name} 设为默认`, false, true);
-              } catch (err) {
-                showToast(err.message, true);
-              }
-            },
-          });
-        }
-        items.push({
-          label: "编辑",
-          onClick: () => openFeederModal(name),
-        });
-        items.push({ divider: true });
-        items.push({
-          label: "删除",
-          danger: true,
-          onClick: async () => {
-            const ok = await confirmDialog(`删除取票源「${name}」？`, "删除后绑定到它的账号将回退到默认取票源或无票据状态。");
-            if (!ok) return;
-            try {
-              const res = await api("/api/admin/device-token/feeders/" + encodeURIComponent(name), { method: "DELETE" });
-              delete state.feederTests[name];
-              applyFeederResponse(res);
-              showToast(`已删除 ${name}`, false, true);
-            } catch (err) {
-              showToast(err.message, true);
-            }
-          },
-        });
-        openRowMenu(menuBtn, items);
+      const row = e.target.closest("[data-feeder-row]");
+      if (row && !e.target.closest("[data-feeder-toggle]")) {
+        openFeederModal(row.dataset.feederRow);
         return;
       }
       const toggleBtn = e.target.closest("[data-feeder-toggle]");
@@ -3531,25 +5401,11 @@
             }),
           });
           applyFeederResponse(res);
-          showToast(`${name} 已${f.enabled === false ? "启用" : "停用"}`, false, true);
+          showToast(t(f.enabled === false ? "feeders.enabledToast" : "feeders.disabledToast", { name }), false, true);
         } catch (err) {
           showToast(err.message, true);
         }
         return;
-      }
-      const delBtn = e.target.closest("[data-feeder-del]");
-      if (delBtn) {
-        const name = delBtn.dataset.feederDel;
-        const ok = await confirmDialog(`删除取票源「${name}」？`, "删除后绑定到它的账号将回退到默认取票源或无票据状态。");
-        if (!ok) return;
-        try {
-          const res = await api("/api/admin/device-token/feeders/" + encodeURIComponent(name), { method: "DELETE" });
-          delete state.feederTests[name];
-          applyFeederResponse(res);
-          showToast(`已删除 ${name}`, false, true);
-        } catch (err) {
-          showToast(err.message, true);
-        }
       }
     });
 
@@ -3558,6 +5414,7 @@
         if (activeSelectMenu) closeCustomSelect(true);
         else if (activeMenuEl) closeRowMenu();
         else if (!$("#confirmModal").hidden) finishConfirm(false);
+        else if ($("#importFeedersModal") && !$("#importFeedersModal").hidden) closeModal("#importFeedersModal");
         else if ($("#feederModal") && !$("#feederModal").hidden) closeModal("#feederModal");
         else if (!$("#editProxyModal").hidden) { state.editingProxyId = null; closeModal("#editProxyModal"); }
         else if (!$("#importModal").hidden) closeModal("#importModal");
@@ -3575,7 +5432,7 @@
   async function init() {
     applyTheme(localStorage.getItem("ccp_theme") || "light");
     enhanceAllSelects();
-    applyLang(state.lang);
+    applyLang(state.lang, false);
     bindEvents();
     try {
       const me = await api("/api/admin/me");

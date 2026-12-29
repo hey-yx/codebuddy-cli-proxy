@@ -13,15 +13,18 @@ import (
 	"sync"
 	"time"
 
+	"codebuddy-cli-proxy/internal/buildinfo"
 	"codebuddy-cli-proxy/internal/config"
 	"codebuddy-cli-proxy/internal/protocol"
 	"codebuddy-cli-proxy/internal/store"
+	"codebuddy-cli-proxy/internal/updater"
 )
 
+var Version = buildinfo.NormalizedVersion()
+
 const (
-	Version           = "0.1.0"
-	sessionCookieName = "ccp_session"
-	sessionTTL        = 7 * 24 * time.Hour
+	sessionCookieName   = "ccp_session"
+	sessionTTL          = 7 * 24 * time.Hour
 	maxRequestLogs      = 10000
 	listRequestLimit    = 200
 	maxListRequestLimit = 1000
@@ -36,6 +39,7 @@ type RequestLog struct {
 	AccountName         string `json:"accountName"`
 	Status              int    `json:"status"`
 	LatencyMs           int64  `json:"latencyMs"`
+	QueueWaitMs         int64  `json:"queueWaitMs,omitempty"`
 	TTFTMs              int64  `json:"ttftMs,omitempty"`
 	PromptTokens        int    `json:"promptTokens"`
 	CompletionTokens    int    `json:"completionTokens"`
@@ -62,6 +66,7 @@ type convState struct {
 type Server struct {
 	cfg      *config.Manager
 	pool     *store.Pool
+	updater  *updater.Manager
 	mux      *http.ServeMux
 	webFS    fs.FS
 	started  int64
@@ -135,6 +140,10 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("PATCH /api/admin/settings", s.requireAdmin(s.handleUpdateSettings))
 	s.mux.HandleFunc("POST /api/admin/settings/device-token/reload", s.requireAdmin(s.handleReloadDeviceToken))
 
+	s.mux.HandleFunc("GET /api/admin/update/status", s.requireAdmin(s.handleUpdateStatus))
+	s.mux.HandleFunc("POST /api/admin/update/check", s.requireAdmin(s.handleUpdateCheck))
+	s.mux.HandleFunc("POST /api/admin/update/install", s.requireAdmin(s.handleUpdateInstall))
+
 	s.mux.HandleFunc("GET /api/admin/device-token", s.requireAdminOrAPIKey(s.handleGetDeviceToken))
 	s.mux.HandleFunc("PUT /api/admin/device-token", s.requireAdminOrAPIKey(s.handlePutDeviceToken))
 	s.mux.HandleFunc("PUT /api/admin/device-token/accounts/{uid}", s.requireAdminOrAPIKey(s.handlePutAccountDeviceToken))
@@ -143,6 +152,7 @@ func (s *Server) registerRoutes() {
 
 	s.mux.HandleFunc("GET /api/admin/device-token/feeders", s.requireAdmin(s.handleListFeeders))
 	s.mux.HandleFunc("POST /api/admin/device-token/feeders", s.requireAdmin(s.handleUpsertFeeder))
+	s.mux.HandleFunc("POST /api/admin/device-token/feeders/import", s.requireAdmin(s.handleImportFeeders))
 	s.mux.HandleFunc("POST /api/admin/device-token/feeders/test", s.requireAdmin(s.handleTestFeeder))
 	s.mux.HandleFunc("POST /api/admin/device-token/default-feeder", s.requireAdmin(s.handleSetDefaultFeeder))
 	s.mux.HandleFunc("DELETE /api/admin/device-token/feeders/{name}", s.requireAdmin(s.handleDeleteFeeder))
@@ -201,9 +211,13 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			ready++
 		}
 	}
+	updSt := s.getUpdater().Status()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":            true,
-		"version":       Version,
+		"version":       updSt.CurrentVersion,
+		"commit":        updSt.Commit,
+		"buildDate":     updSt.BuildDate,
+		"deployMode":    updSt.DeployMode,
 		"cliVersion":    protocol.CLIVersion,
 		"transportMode": s.pool.TransportMode(),
 		"nodeVersion":   s.pool.NodeVersion(),

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -548,5 +550,278 @@ func TestPoolPriorityScheduling(t *testing.T) {
 	parsed, _, err := ParseImportPayload([]byte(`{"uid":"imp-p","realm":"cn","accessToken":"` + testJWT + `","priority":150}`))
 	if err != nil || len(parsed) != 1 || parsed[0].Priority != 100 {
 		t.Fatalf("expected clamped imported priority 100, got %+v err=%v", parsed, err)
+	}
+}
+
+func TestPickWaitSingleActiveQueuesSequentially(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mode := "single_active"
+	maxConc := 1
+	qw := 5
+	qm := 10
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{
+		ScheduleMode:            &mode,
+		MaxConcurrentPerAccount: &maxConc,
+		QueueWaitSeconds:        &qw,
+		QueueMaxSize:            &qm,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exp := time.Now().Unix() + 3600
+	if _, _, err := p.Import([]*Account{
+		{UID: "q1", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: exp, ClientPlatform: "linux"},
+		{UID: "q2", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: exp, ClientPlatform: "linux"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var active, maxActive atomic.Int32
+	var waitedCount atomic.Int32
+	var mu sync.Mutex
+	usedUIDs := make(map[string]int)
+	errs := make([]error, 4)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			acc, rel, waited, err := p.PickWait(context.Background(), "cn", "deepseek-v4.1-flash", "s", nil)
+			if err != nil {
+				errs[idx] = err
+				return
+			}
+			if waited > 0 {
+				waitedCount.Add(1)
+			}
+			cur := active.Add(1)
+			for {
+				prev := maxActive.Load()
+				if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			mu.Lock()
+			usedUIDs[acc.UID]++
+			mu.Unlock()
+			time.Sleep(25 * time.Millisecond)
+			active.Add(-1)
+			rel()
+		}(i)
+	}
+	wg.Wait()
+
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("caller %d failed: %v", i, err)
+		}
+	}
+	if maxActive.Load() != 1 {
+		t.Fatalf("expected max concurrent holders == 1, got %d", maxActive.Load())
+	}
+	if len(usedUIDs) != 1 {
+		t.Fatalf("expected all 4 callers to stay on single active account, got %+v", usedUIDs)
+	}
+	if waitedCount.Load() == 0 {
+		t.Fatalf("expected at least one caller to wait in queue")
+	}
+}
+
+func TestPickWaitQueueFullTimeoutCancelAndNoQueue(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mode := "single_active"
+	maxConc := 1
+	qw := 1
+	qm := 1
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{
+		ScheduleMode:            &mode,
+		MaxConcurrentPerAccount: &maxConc,
+		QueueWaitSeconds:        &qw,
+		QueueMaxSize:            &qm,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.Import([]*Account{
+		{UID: "u1", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Hold the only slot.
+	_, rel1, _, err := p.PickWait(context.Background(), "cn", "m", "s1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Queue waiter #1 (occupies queueMax=1) and confirm it eventually times out if slot is not released.
+	waiterDone := make(chan error, 1)
+	go func() {
+		_, r, _, e := p.PickWait(context.Background(), "cn", "m", "s2", nil)
+		if r != nil {
+			r()
+		}
+		waiterDone <- e
+	}()
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		_, queued, _ := p.QueueStats()
+		if queued == 1 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, queued, _ := p.QueueStats(); queued != 1 {
+		rel1()
+		t.Fatalf("expected 1 queued waiter, got %d", queued)
+	}
+
+	// Waiter #2 hits queueMax=1 and must immediately return ErrQueueFull.
+	if _, _, _, err := p.PickWait(context.Background(), "cn", "m", "s3", nil); !errors.Is(err, ErrQueueFull) {
+		rel1()
+		t.Fatalf("expected ErrQueueFull, got %v", err)
+	}
+
+	// Waiter #1 must return ErrQueueTimeout after ~1s.
+	select {
+	case err := <-waiterDone:
+		if !errors.Is(err, ErrQueueTimeout) {
+			rel1()
+			t.Fatalf("expected ErrQueueTimeout, got %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		rel1()
+		t.Fatalf("timed out waiting for ErrQueueTimeout")
+	}
+
+	// Test context cancellation + baton-pass: expand queueMax=2, queue C (cancel) and D (keep), release holder -> D succeeds.
+	qm2 := 2
+	qw2 := 3
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{QueueMaxSize: &qm2, QueueWaitSeconds: &qw2}); err != nil {
+		rel1()
+		t.Fatal(err)
+	}
+	ctxC, cancelC := context.WithCancel(context.Background())
+	errC := make(chan error, 1)
+	go func() {
+		_, r, _, e := p.PickWait(ctxC, "cn", "m", "sC", nil)
+		if r != nil {
+			r()
+		}
+		errC <- e
+	}()
+	deadline = time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		_, queued, _ := p.QueueStats()
+		if queued == 1 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	errD := make(chan error, 1)
+	go func() {
+		_, r, _, e := p.PickWait(context.Background(), "cn", "m", "sD", nil)
+		if r != nil {
+			r()
+		}
+		errD <- e
+	}()
+	deadline = time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		_, queued, _ := p.QueueStats()
+		if queued == 2 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancelC()
+	select {
+	case e := <-errC:
+		if !errors.Is(e, context.Canceled) {
+			rel1()
+			t.Fatalf("expected context.Canceled for waiter C, got %v", e)
+		}
+	case <-time.After(time.Second):
+		rel1()
+		t.Fatalf("waiter C did not cancel promptly")
+	}
+	rel1()
+	select {
+	case e := <-errD:
+		if e != nil {
+			t.Fatalf("expected waiter D to succeed after C canceled, got %v", e)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("waiter D was starved after C canceled")
+	}
+
+	// Test NoQueue mode (queueWaitSeconds=0) returns ErrAllBusy immediately.
+	qw0 := 0
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{QueueWaitSeconds: &qw0}); err != nil {
+		t.Fatal(err)
+	}
+	_, relHold, _, err := p.PickWait(context.Background(), "cn", "m", "h", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer relHold()
+	if _, _, _, err := p.PickWait(context.Background(), "cn", "m", "noq", nil); !errors.Is(err, ErrAllBusy) {
+		t.Fatalf("expected ErrAllBusy with queueWait=0, got %v", err)
+	}
+}
+
+func TestRoundRobinPrefersLeastInflight(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mode := "round_robin"
+	maxConc := 3
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{
+		ScheduleMode:            &mode,
+		MaxConcurrentPerAccount: &maxConc,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exp := time.Now().Unix() + 3600
+	if _, _, err := p.Import([]*Account{
+		{UID: "rr1", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: exp, ClientPlatform: "linux"},
+		{UID: "rr2", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: exp, ClientPlatform: "linux"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	a1, r1, err := p.Pick("cn", "m", "s1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r1()
+	a2, r2, err := p.Pick("cn", "m", "s2", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r2()
+	if a1.UID == a2.UID {
+		t.Fatalf("expected round_robin to pick distinct idle accounts, both got %s", a1.UID)
 	}
 }

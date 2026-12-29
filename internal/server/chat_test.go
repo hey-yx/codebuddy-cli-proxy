@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -479,5 +480,160 @@ func TestMultiTurnHarnessMetadataAndNodeBridge(t *testing.T) {
 	prev, _ := hmList[1]["previous"].(map[string]any)
 	if prev["conversationMessageId"] != msgIDs[0] {
 		t.Fatalf("turn 1 previous.conversationMessageId=%v want %s", prev, msgIDs[0])
+	}
+}
+
+func TestChatCompletionsConcurrentBurstQueuesOnSingleActive(t *testing.T) {
+	var curConc, maxConc atomic.Int32
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c := curConc.Add(1)
+		for {
+			prev := maxConc.Load()
+			if c <= prev || maxConc.CompareAndSwap(prev, c) {
+				break
+			}
+		}
+		time.Sleep(35 * time.Millisecond)
+		curConc.Add(-1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"id\":\"q1\",\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2}}\n\ndata: [DONE]\n\n"))
+	}))
+	defer mock.Close()
+
+	srv, apiKey := newChatTestServer(t, mock.URL, []*store.Account{
+		{UID: "u1", Realm: "cn", AccessToken: "tok1", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+		{UID: "u2", Realm: "cn", AccessToken: "tok2", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+	})
+	mode := "single_active"
+	mc := 1
+	qw := 5
+	qm := 16
+	if _, err := srv.cfg.UpdateSettings(config.SettingsPatch{
+		ScheduleMode:            &mode,
+		MaxConcurrentPerAccount: &mc,
+		QueueWaitSeconds:        &qw,
+		QueueMaxSize:            &qm,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	codes := make([]int, 5)
+	var wg sync.WaitGroup
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"hi"}],"stream":false}`))
+			req.Header.Set("Authorization", "Bearer "+apiKey)
+			rec := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rec, req)
+			codes[idx] = rec.Code
+		}(i)
+	}
+	wg.Wait()
+
+	for i, code := range codes {
+		if code != http.StatusOK {
+			t.Fatalf("request %d expected 200 (queued), got %d (all=%v)", i, code, codes)
+		}
+	}
+	if maxConc.Load() != 1 {
+		t.Fatalf("expected upstream max concurrency == 1, got %d", maxConc.Load())
+	}
+	logs := srv.snapshotRequests()
+	if len(logs) != 5 {
+		t.Fatalf("expected 5 request logs, got %d", len(logs))
+	}
+	hasWait := false
+	for _, l := range logs {
+		if l.QueueWaitMs > 0 {
+			hasWait = true
+			break
+		}
+	}
+	if !hasWait {
+		t.Fatalf("expected at least one RequestLog with QueueWaitMs > 0, got %+v", logs)
+	}
+}
+
+func TestChatCompletionsQueueFullReturns429WithRetryAfter(t *testing.T) {
+	inUpstream := make(chan struct{}, 1)
+	releaseUpstream := make(chan struct{})
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inUpstream <- struct{}{}
+		<-releaseUpstream
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"id\":\"qf\",\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":1}}\n\ndata: [DONE]\n\n"))
+	}))
+	defer mock.Close()
+
+	srv, apiKey := newChatTestServer(t, mock.URL, []*store.Account{
+		{UID: "u1", Realm: "cn", AccessToken: "tok1", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+	})
+	mode := "single_active"
+	mc := 1
+	qw := 5
+	qm := 1
+	if _, err := srv.cfg.UpdateSettings(config.SettingsPatch{
+		ScheduleMode:            &mode,
+		MaxConcurrentPerAccount: &mc,
+		QueueWaitSeconds:        &qw,
+		QueueMaxSize:            &qm,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	// Request 1: occupies upstream slot.
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"1"}],"stream":false}`))
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+	}()
+	select {
+	case <-inUpstream:
+	case <-time.After(2 * time.Second):
+		close(releaseUpstream)
+		t.Fatal("request 1 never reached upstream")
+	}
+
+	// Request 2: occupies queue slot (queueMaxSize=1).
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"2"}],"stream":false}`))
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+	}()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		_, queued, _ := srv.pool.QueueStats()
+		if queued == 1 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// Request 3: queue is full -> must return 429 with Retry-After and rate_limit_exceeded.
+	req3 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"3"}],"stream":false}`))
+	req3.Header.Set("Authorization", "Bearer "+apiKey)
+	rec3 := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec3, req3)
+
+	close(releaseUpstream)
+	wg.Wait()
+
+	if rec3.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on full queue, got %d body=%s", rec3.Code, rec3.Body.String())
+	}
+	if rec3.Header().Get("Retry-After") == "" {
+		t.Fatalf("expected non-empty Retry-After header on 429")
+	}
+	if !strings.Contains(rec3.Body.String(), "rate_limit_exceeded") {
+		t.Fatalf("expected rate_limit_exceeded code in body, got %s", rec3.Body.String())
 	}
 }

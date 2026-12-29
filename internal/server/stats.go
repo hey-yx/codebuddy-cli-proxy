@@ -22,11 +22,14 @@ type usageBucket struct {
 	CacheHitRate        float64 `json:"cacheHitRate"`
 	AvgLatencyMs        int64   `json:"avgLatencyMs"`
 	AvgTTFTMs           int64   `json:"avgTtftMs"`
+	QueuedRequests      int     `json:"queuedRequests,omitempty"`
+	AvgQueueWaitMs      int64   `json:"avgQueueWaitMs,omitempty"`
 	StreamRequests      int     `json:"streamRequests"`
 
-	latencySum int64
-	ttftSum    int64
-	ttftCount  int64
+	latencySum   int64
+	queueWaitSum int64
+	ttftSum      int64
+	ttftCount    int64
 }
 
 type modelUsageRow struct {
@@ -93,6 +96,10 @@ func (b *usageBucket) add(l RequestLog) {
 	if l.LatencyMs > 0 {
 		b.latencySum += l.LatencyMs
 	}
+	if l.QueueWaitMs > 0 {
+		b.QueuedRequests++
+		b.queueWaitSum += l.QueueWaitMs
+	}
 	if l.TTFTMs > 0 {
 		b.ttftSum += l.TTFTMs
 		b.ttftCount++
@@ -106,6 +113,9 @@ func (b *usageBucket) finalize() {
 	}
 	if b.ttftCount > 0 {
 		b.AvgTTFTMs = b.ttftSum / b.ttftCount
+	}
+	if b.QueuedRequests > 0 {
+		b.AvgQueueWaitMs = b.queueWaitSum / int64(b.QueuedRequests)
 	}
 	b.TotalTokens = b.PromptTokens + b.CompletionTokens
 	b.CacheHitRate = calcCacheHitRate(b.PromptTokens, b.CachedTokens, b.CacheCreationTokens)
@@ -237,7 +247,19 @@ func computeUsageStats(logs []RequestLog, rangeKey string, now time.Time) map[st
 }
 
 func (s *Server) handleUsageStats(w http.ResponseWriter, r *http.Request) {
-	rangeKey := r.URL.Query().Get("range")
-	stats := computeUsageStats(s.snapshotRequests(), rangeKey, time.Now())
+	q := r.URL.Query()
+	rangeKey := q.Get("range")
+	uid := strings.TrimSpace(q.Get("uid"))
+	logs := s.snapshotRequests()
+	if uid != "" {
+		filtered := make([]RequestLog, 0, len(logs))
+		for _, l := range logs {
+			if l.UID == uid {
+				filtered = append(filtered, l)
+			}
+		}
+		logs = filtered
+	}
+	stats := computeUsageStats(logs, rangeKey, time.Now())
 	writeJSON(w, http.StatusOK, stats)
 }

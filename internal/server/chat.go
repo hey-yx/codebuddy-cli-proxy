@@ -94,17 +94,49 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	turnRequestID := protocol.UUIDv7Hex()
 	tried := make(map[string]bool)
 	var lastErr string
+	lastErrCode := "service_unavailable"
 	lastStatus := http.StatusServiceUnavailable
+	retryAfterSec := 0
+	var totalQueueWaitMs int64
 	refreshed := make(map[string]bool)
 
 	for attempt := 0; attempt < 6; attempt++ {
-		acc, release, pickErr := s.pool.Pick(realm, upstreamModel, sessionKey, tried)
+		acc, release, waited, pickErr := s.pool.PickWait(r.Context(), realm, upstreamModel, sessionKey, tried)
+		if waited > 0 {
+			totalQueueWaitMs += waited.Milliseconds()
+		}
 		if pickErr != nil {
+			if errors.Is(pickErr, context.Canceled) || errors.Is(pickErr, context.DeadlineExceeded) {
+				s.recordRequest(RequestLog{
+					Model:       upstreamModel,
+					Realm:       realm,
+					Status:      499,
+					LatencyMs:   time.Since(start).Milliseconds(),
+					QueueWaitMs: totalQueueWaitMs,
+					Stream:      clientStream,
+					Error:       "客户端在排队等待期间断开连接",
+				})
+				return
+			}
 			if lastErr == "" {
 				lastErr = pickErr.Error()
 			}
 			if errors.Is(pickErr, store.ErrPoolHold) {
 				lastStatus = http.StatusTooManyRequests
+				lastErrCode = "rate_limit_exceeded"
+				rem := s.pool.HoldRemaining(realm)
+				if rem < 1 {
+					rem = 1
+				}
+				retryAfterSec = int(rem)
+			} else if errors.Is(pickErr, store.ErrAllBusy) || errors.Is(pickErr, store.ErrQueueFull) || errors.Is(pickErr, store.ErrQueueTimeout) {
+				lastStatus = http.StatusTooManyRequests
+				lastErrCode = "rate_limit_exceeded"
+				retryAfterSec = 2
+			} else if errors.Is(pickErr, store.ErrSwitchCooldown) {
+				lastStatus = http.StatusTooManyRequests
+				lastErrCode = "rate_limit_exceeded"
+				retryAfterSec = 3
 			}
 			break
 		}
@@ -155,6 +187,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 						AccountName: acc.Nickname,
 						Status:      http.StatusUnauthorized,
 						LatencyMs:   time.Since(start).Milliseconds(),
+						QueueWaitMs: totalQueueWaitMs,
 						Stream:      clientStream,
 						Error:       errMsg,
 					})
@@ -199,6 +232,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 					AccountName: acc.Nickname,
 					Status:      http.StatusForbidden,
 					LatencyMs:   time.Since(start).Milliseconds(),
+					QueueWaitMs: totalQueueWaitMs,
 					Stream:      clientStream,
 					Error:       fmt.Sprintf("风控封禁，已立即停手防连坐: %s", shortErr(errText)),
 				})
@@ -214,6 +248,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 					AccountName: acc.Nickname,
 					Status:      resp.StatusCode,
 					LatencyMs:   time.Since(start).Milliseconds(),
+					QueueWaitMs: totalQueueWaitMs,
 					Stream:      clientStream,
 					Error:       fmt.Sprintf("渠道校验失败 (11-128): %s", shortErr(errText)),
 				})
@@ -259,6 +294,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				AccountName: acc.Nickname,
 				Status:      resp.StatusCode,
 				LatencyMs:   time.Since(start).Milliseconds(),
+				QueueWaitMs: totalQueueWaitMs,
 				Stream:      clientStream,
 				Error:       shortErr(errText),
 			})
@@ -303,6 +339,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			AccountName:         acc.Nickname,
 			Status:              status,
 			LatencyMs:           time.Since(start).Milliseconds(),
+			QueueWaitMs:         totalQueueWaitMs,
 			TTFTMs:              usage.TTFTMs,
 			PromptTokens:        usage.PromptTokens,
 			CompletionTokens:    usage.CompletionTokens,
@@ -316,17 +353,21 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.recordRequest(RequestLog{
-		Model:     upstreamModel,
-		Realm:     realm,
-		Status:    lastStatus,
-		LatencyMs: time.Since(start).Milliseconds(),
-		Stream:    clientStream,
-		Error:     lastErr,
+		Model:       upstreamModel,
+		Realm:       realm,
+		Status:      lastStatus,
+		LatencyMs:   time.Since(start).Milliseconds(),
+		QueueWaitMs: totalQueueWaitMs,
+		Stream:      clientStream,
+		Error:       lastErr,
 	})
 	if lastErr == "" {
 		lastErr = "没有可用账号"
 	}
-	writeJSONError(w, lastStatus, "service_unavailable", lastErr)
+	if retryAfterSec > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfterSec))
+	}
+	writeJSONError(w, lastStatus, lastErrCode, lastErr)
 }
 
 func (s *Server) getConvMeta(uid, sessionKey string) protocol.HarnessMeta {

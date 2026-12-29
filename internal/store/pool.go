@@ -24,6 +24,9 @@ import (
 
 var (
 	ErrNoAccount       = errors.New("当前没有可用账号")
+	ErrAllBusy         = errors.New("当前账号正忙，并发槽位已满")
+	ErrQueueFull       = errors.New("请求排队已满，请稍后重试")
+	ErrQueueTimeout    = errors.New("等待账号空闲超时，请稍后重试")
 	ErrPoolHold        = errors.New("该区域因命中 11140 风控暂停派发")
 	ErrAccountBanned   = errors.New("账号已被上游封禁 (11140)")
 	ErrRevoked         = errors.New("refresh token 已被上游吊销")
@@ -57,6 +60,10 @@ type runtimeState struct {
 	lastError      string
 }
 
+type slotWaiter struct {
+	ch chan struct{}
+}
+
 type Pool struct {
 	mu           sync.RWMutex
 	dir          string
@@ -70,6 +77,10 @@ type Pool struct {
 	lastSwitchAt map[string]int64
 	holdUntil    map[string]int64
 	cursor       int
+
+	waitMu    sync.Mutex
+	waiters   map[string][]*slotWaiter
+	slotEpoch map[string]uint64
 }
 
 func NewPool(dataDir string, cfg *config.Manager) (*Pool, error) {
@@ -86,6 +97,8 @@ func NewPool(dataDir string, cfg *config.Manager) (*Pool, error) {
 		activeUID:    make(map[string]string),
 		lastSwitchAt: make(map[string]int64),
 		holdUntil:    make(map[string]int64),
+		waiters:      make(map[string][]*slotWaiter),
+		slotEpoch:    make(map[string]uint64),
 	}
 	if err := p.loadAll(); err != nil {
 		return nil, err
@@ -545,6 +558,11 @@ func (p *Pool) Get(uid string) (*Account, bool) {
 }
 
 func (p *Pool) Import(accounts []*Account) (added, updated int, err error) {
+	defer func() {
+		if added+updated > 0 {
+			p.NotifySlotsChanged()
+		}
+	}()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := time.Now().Unix()
@@ -649,6 +667,12 @@ const (
 )
 
 func (p *Pool) Update(uid string, patch AccountPatch) (*Account, error) {
+	notify := false
+	defer func() {
+		if notify {
+			p.NotifySlotsChanged()
+		}
+	}()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	a, ok := p.accounts[uid]
@@ -696,6 +720,9 @@ func (p *Pool) Update(uid string, patch AccountPatch) (*Account, error) {
 	if err := p.saveAccount(a); err != nil {
 		*a = prev
 		return nil, err
+	}
+	if (patch.Enabled != nil && *patch.Enabled) || (patch.Unban != nil && *patch.Unban) || patch.Priority != nil {
+		notify = true
 	}
 	cp := *a
 	return &cp, nil
@@ -794,12 +821,189 @@ func (p *Pool) HoldRemaining(realm string) int64 {
 
 func (p *Pool) ClearHold(realm string) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if realm == "" {
 		clear(p.holdUntil)
-		return
+	} else {
+		delete(p.holdUntil, strings.ToLower(realm))
 	}
-	delete(p.holdUntil, strings.ToLower(realm))
+	p.mu.Unlock()
+	p.NotifySlotsChanged()
+}
+
+func (p *Pool) realmSlotEpoch(realm string) uint64 {
+	r := strings.ToLower(strings.TrimSpace(realm))
+	p.waitMu.Lock()
+	ep := p.slotEpoch[r]
+	p.waitMu.Unlock()
+	return ep
+}
+
+func (p *Pool) signalSlotFree(realm string) {
+	r := strings.ToLower(strings.TrimSpace(realm))
+	var next *slotWaiter
+	p.waitMu.Lock()
+	p.slotEpoch[r]++
+	if ws := p.waiters[r]; len(ws) > 0 {
+		next = ws[0]
+		copy(ws, ws[1:])
+		ws[len(ws)-1] = nil
+		p.waiters[r] = ws[:len(ws)-1]
+	}
+	p.waitMu.Unlock()
+	if next != nil {
+		select {
+		case next.ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (p *Pool) NotifySlotsChanged() {
+	var toWake []*slotWaiter
+	p.waitMu.Lock()
+	for r, ws := range p.waiters {
+		p.slotEpoch[r]++
+		if len(ws) > 0 {
+			toWake = append(toWake, ws...)
+			delete(p.waiters, r)
+		}
+	}
+	// Bump known realms even if no waiters exist right now.
+	for r := range p.slotEpoch {
+		p.slotEpoch[r]++
+	}
+	p.waitMu.Unlock()
+	for _, w := range toWake {
+		select {
+		case w.ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (p *Pool) QueueStats() (inFlight int, queued int, queuedByRealm map[string]int) {
+	p.mu.RLock()
+	for _, rt := range p.runtime {
+		if rt == nil {
+			continue
+		}
+		rt.mu.Lock()
+		inFlight += rt.inflight
+		rt.mu.Unlock()
+	}
+	p.mu.RUnlock()
+
+	p.waitMu.Lock()
+	for r, ws := range p.waiters {
+		if len(ws) > 0 {
+			if queuedByRealm == nil {
+				queuedByRealm = make(map[string]int, len(p.waiters))
+			}
+			queuedByRealm[r] = len(ws)
+			queued += len(ws)
+		}
+	}
+	p.waitMu.Unlock()
+	return inFlight, queued, queuedByRealm
+}
+
+func (p *Pool) PickWait(ctx context.Context, realm, model, sessionKey string, exclude map[string]bool) (*Account, func(), time.Duration, error) {
+	r := strings.ToLower(strings.TrimSpace(realm))
+	epoch := p.realmSlotEpoch(r)
+	acc, rel, err := p.Pick(r, model, sessionKey, exclude)
+	if err == nil || !errors.Is(err, ErrAllBusy) {
+		return acc, rel, 0, err
+	}
+
+	cfg := p.cfg.Snapshot()
+	if cfg.QueueWaitSeconds <= 0 || cfg.QueueMaxSize <= 0 {
+		return nil, nil, 0, ErrAllBusy
+	}
+
+	waitStart := time.Now()
+	deadline := waitStart.Add(time.Duration(cfg.QueueWaitSeconds) * time.Second)
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+
+	for {
+		p.waitMu.Lock()
+		if p.slotEpoch[r] != epoch {
+			epoch = p.slotEpoch[r]
+			p.waitMu.Unlock()
+			acc, rel, err = p.Pick(r, model, sessionKey, exclude)
+			if err == nil {
+				return acc, rel, time.Since(waitStart), nil
+			}
+			if !errors.Is(err, ErrAllBusy) {
+				p.signalSlotFree(r)
+				return nil, nil, time.Since(waitStart), err
+			}
+			if !time.Now().Before(deadline) {
+				return nil, nil, time.Since(waitStart), ErrQueueTimeout
+			}
+			continue
+		}
+		if len(p.waiters[r]) >= cfg.QueueMaxSize {
+			p.waitMu.Unlock()
+			return nil, nil, time.Since(waitStart), ErrQueueFull
+		}
+		w := &slotWaiter{ch: make(chan struct{}, 1)}
+		p.waiters[r] = append(p.waiters[r], w)
+		p.waitMu.Unlock()
+
+		select {
+		case <-w.ch:
+			epoch = p.realmSlotEpoch(r)
+			acc, rel, err = p.Pick(r, model, sessionKey, exclude)
+			if err == nil {
+				return acc, rel, time.Since(waitStart), nil
+			}
+			if !errors.Is(err, ErrAllBusy) {
+				// Baton-pass so the next queued caller is not starved.
+				p.signalSlotFree(r)
+				return nil, nil, time.Since(waitStart), err
+			}
+			if !time.Now().Before(deadline) {
+				return nil, nil, time.Since(waitStart), ErrQueueTimeout
+			}
+		case <-timer.C:
+			removed := false
+			p.waitMu.Lock()
+			ws := p.waiters[r]
+			for i, cand := range ws {
+				if cand == w {
+					copy(ws[i:], ws[i+1:])
+					ws[len(ws)-1] = nil
+					p.waiters[r] = ws[:len(ws)-1]
+					removed = true
+					break
+				}
+			}
+			p.waitMu.Unlock()
+			if !removed || len(w.ch) > 0 {
+				p.signalSlotFree(r)
+			}
+			return nil, nil, time.Since(waitStart), ErrQueueTimeout
+		case <-ctx.Done():
+			removed := false
+			p.waitMu.Lock()
+			ws := p.waiters[r]
+			for i, cand := range ws {
+				if cand == w {
+					copy(ws[i:], ws[i+1:])
+					ws[len(ws)-1] = nil
+					p.waiters[r] = ws[:len(ws)-1]
+					removed = true
+					break
+				}
+			}
+			p.waitMu.Unlock()
+			if !removed || len(w.ch) > 0 {
+				p.signalSlotFree(r)
+			}
+			return nil, nil, time.Since(waitStart), ctx.Err()
+		}
+	}
 }
 
 func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*Account, func(), error) {
@@ -896,6 +1100,7 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 		rt.inflight++
 		rt.mu.Unlock()
 
+		accRealm := a.Realm
 		cp := *a
 		if a.Credits != nil {
 			c := *a.Credits
@@ -909,13 +1114,37 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 					rt.inflight--
 				}
 				rt.mu.Unlock()
+				p.signalSlotFree(accRealm)
 			})
 		}
 		return &cp, release
 	}
 
+	hasBusyEligible := func() bool {
+		for _, uid := range uids {
+			if exclude[uid] {
+				continue
+			}
+			a := p.accounts[uid]
+			if a == nil || !a.Enabled || a.Banned || a.RefreshRevoked || a.AccessToken == "" {
+				continue
+			}
+			rt := p.runtime[uid]
+			if rt == nil {
+				continue
+			}
+			rt.mu.Lock()
+			busy := rt.balanceUntil <= now && (model == "" || rt.modelCooldowns[model] <= now) && rt.inflight >= maxConc
+			rt.mu.Unlock()
+			if busy {
+				return true
+			}
+		}
+		return false
+	}
+
 	// pickByPriority selects from the highest priority tier that has an available
-	// account, rotating fairly with p.cursor within that tier.
+	// account, preferring the least-loaded account and breaking ties via p.cursor.
 	pickByPriority := func() (*Account, func()) {
 		for i := 0; i < len(uids); {
 			pri := p.accounts[uids[i]].Priority
@@ -925,10 +1154,31 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 			}
 			tier := uids[i:j]
 			start := p.cursor % len(tier)
+			bestIdx := -1
+			bestInflight := maxConc + 1
 			for off := 0; off < len(tier); off++ {
 				idx := (start + off) % len(tier)
-				if acc, rel := tryAcquire(tier[idx]); acc != nil {
-					p.cursor = (idx + 1) % len(tier)
+				uid := tier[idx]
+				if !canPick(uid) {
+					continue
+				}
+				curInflight := 0
+				if rt := p.runtime[uid]; rt != nil {
+					rt.mu.Lock()
+					curInflight = rt.inflight
+					rt.mu.Unlock()
+				}
+				if curInflight < bestInflight {
+					bestInflight = curInflight
+					bestIdx = idx
+					if curInflight == 0 {
+						break
+					}
+				}
+			}
+			if bestIdx >= 0 {
+				if acc, rel := tryAcquire(tier[bestIdx]); acc != nil {
+					p.cursor = (bestIdx + 1) % len(tier)
 					return acc, rel
 				}
 			}
@@ -956,7 +1206,7 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 						rt.mu.Unlock()
 						if busyOnly {
 							p.mu.Unlock()
-							return nil, nil, ErrNoAccount
+							return nil, nil, ErrAllBusy
 						}
 					}
 				}
@@ -976,6 +1226,10 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 			}
 			p.mu.Unlock()
 			return acc, rel, nil
+		}
+		if hasBusyEligible() {
+			p.mu.Unlock()
+			return nil, nil, ErrAllBusy
 		}
 		p.mu.Unlock()
 		return nil, nil, ErrNoAccount
@@ -1003,6 +1257,10 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 		}
 		p.mu.Unlock()
 		return acc, rel, nil
+	}
+	if hasBusyEligible() {
+		p.mu.Unlock()
+		return nil, nil, ErrAllBusy
 	}
 	p.mu.Unlock()
 	return nil, nil, ErrNoAccount

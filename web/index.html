@@ -46,12 +46,16 @@
           <span class="wm-brand-tag mono">CLI Proxy</span>
         </div>
         <div class="wm-utility-pills">
+          <button id="updateBadgeBtn" class="utility-pill utility-btn utility-update" type="button" hidden title="发现新版本，点击查看" data-i18n-title="update.badgeTitle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+            <span id="updateBadgeLabel" class="mono"></span>
+          </button>
           <div class="utility-pill utility-status" id="gatewayStatusPill" title="协议锁死状态" data-i18n-title="top.statusTitle">
             <span id="gatewayDot" class="dot is-ready"></span>
             <span id="gatewayStatusText" class="hide-xs-text">纯 CLI 锁定</span>
             <span class="mono utility-ver" id="sidebarVer">CLI 2.192.0</span>
           </div>
-          <button id="langToggleBtn" class="utility-pill utility-btn" type="button" aria-label="切换语言" data-i18n-aria="top.langAria" title="切换语言 / Switch language">
+          <button id="langToggleBtn" class="utility-pill utility-btn" type="button" aria-label="切换语言" data-i18n-aria="top.langAria" title="切换语言 / Switch language / Сменить язык">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
             <span id="langLabel" class="mono">中文</span>
           </button>
@@ -153,11 +157,10 @@
               <thead>
                 <tr>
                   <th data-i18n="accounts.colAccount">账号 / UID</th>
-                  <th data-i18n="accounts.colStatus">状态</th>
                   <th class="hide-xs" data-i18n="accounts.colActivity">导入 / 活动</th>
-                  <th class="hide-xs" data-i18n="accounts.colProfile">画像</th>
-                  <th class="hide-xs" data-i18n="accounts.colProxy">出口代理</th>
-                  <th class="num hide-xs" data-i18n="accounts.colPriority" style="width:72px">优先级</th>
+                  <th class="hide-md" data-i18n="accounts.colProxy">出口代理</th>
+                  <th class="hide-xs" data-i18n="accounts.colPriority" style="width:92px;text-align:center">权重</th>
+                  <th class="num" data-i18n="accounts.colTokens">Token 用量</th>
                   <th class="num" data-i18n="accounts.colCredits">剩余积分</th>
                   <th style="width:60px;text-align:center" data-i18n="accounts.colEnabled">启用</th>
                 </tr>
@@ -251,10 +254,10 @@
 
           <div class="req-pane" data-req-pane="logs">
             <div class="req-logs-toolbar">
-              <input id="reqSearch" class="input input-compact req-search-input" type="search" placeholder="搜索模型 / 账号 / 错误" aria-label="搜索请求日志">
+              <input id="reqSearch" class="input input-compact req-search-input" type="search" placeholder="搜索模型 / 账号 / 错误" aria-label="搜索请求日志" data-i18n-placeholder="requests.searchPlaceholder" data-i18n-aria="requests.searchAria">
               <select id="filterReqStatus" class="select select-compact" aria-label="筛选结果" data-i18n-aria="requests.filterAria">
                 <option value="" data-i18n="requests.filterAll">全部</option>
-                <option value="ok" data-dot="ok">仅成功</option>
+                <option value="ok" data-dot="ok" data-i18n="requests.filterOk">仅成功</option>
                 <option value="err" data-dot="error" data-i18n="requests.filterErr">仅异常</option>
               </select>
             </div>
@@ -278,15 +281,15 @@
             <div id="requestsPager" class="req-pager" hidden>
               <span id="reqPagerSummary" class="muted mono" style="font-size:12px">—</span>
               <div class="req-pager-controls">
-                <select id="reqPageSize" class="select select-compact" aria-label="每页条数">
-                  <option value="50">50 / 页</option>
-                  <option value="100" selected>100 / 页</option>
-                  <option value="200">200 / 页</option>
-                  <option value="500">500 / 页</option>
+                <select id="reqPageSize" class="select select-compact" aria-label="每页条数" data-i18n-aria="requests.pageSizeAria">
+                  <option value="50" data-i18n="requests.perPage50">50 / 页</option>
+                  <option value="100" selected data-i18n="requests.perPage100">100 / 页</option>
+                  <option value="200" data-i18n="requests.perPage200">200 / 页</option>
+                  <option value="500" data-i18n="requests.perPage500">500 / 页</option>
                 </select>
-                <button id="reqPrevPage" class="btn btn-sm" type="button">上一页</button>
+                <button id="reqPrevPage" class="btn btn-sm" type="button" data-i18n="requests.prevPage">上一页</button>
                 <span id="reqPageLabel" class="mono muted" style="font-size:12px;min-width:56px;text-align:center">1 / 1</span>
-                <button id="reqNextPage" class="btn btn-sm" type="button">下一页</button>
+                <button id="reqNextPage" class="btn btn-sm" type="button" data-i18n="requests.nextPage">下一页</button>
               </div>
             </div>
           </div>
@@ -336,7 +339,7 @@
                   <span class="legend-item"><span class="legend-dot is-cache"></span><span data-i18n="stats.legendCache">缓存命中率</span></span>
                 </div>
               </div>
-              <div id="statsTrendChart" class="trend-chart" aria-label="24 小时趋势图"></div>
+              <div id="statsTrendChart" class="trend-chart" aria-label="24 小时趋势图" data-i18n-aria="stats.trendTitle"></div>
             </div>
           </div>
         </section>
@@ -354,7 +357,7 @@
           <div class="config-tabs" role="tablist" aria-label="配置分区" data-i18n-aria="access.tabsAria">
             <button class="config-tab is-active" type="button" role="tab" data-config-tab="general" aria-selected="true" data-i18n="tab.general">策略与偏好</button>
             <button class="config-tab" type="button" role="tab" data-config-tab="feeders" aria-selected="false">
-              <span>设备票据</span>
+              <span data-i18n="tab.feeders">设备票据</span>
               <span class="tab-count mono" id="tabCountFeeders">0</span>
             </button>
             <button class="config-tab" type="button" role="tab" data-config-tab="access" aria-selected="false" data-i18n="tab.access">接入与密钥</button>
@@ -387,6 +390,7 @@
                   <div class="segmented" role="group" aria-label="界面语言" data-i18n-aria="pref.lang">
                     <button type="button" class="seg-btn is-active" data-set-lang="zh-CN">简体中文</button>
                     <button type="button" class="seg-btn" data-set-lang="en">English</button>
+                    <button type="button" class="seg-btn" data-set-lang="ru">Русский</button>
                   </div>
                 </div>
 
@@ -431,7 +435,7 @@
                     <div class="field-row">
                       <div class="field-label-row">
                         <label class="field-label" for="setScheduleMode" data-i18n="policy.scheduleMode">调度模式</label>
-                        <span class="help-tip" tabindex="0" aria-label="调度模式说明">
+                        <span class="help-tip" tabindex="0" aria-label="调度模式说明" data-i18n-aria="policy.scheduleMode">
                           <span class="help-tip-icon">?</span>
                           <span class="help-tip-pop" role="tooltip" data-i18n="policy.scheduleTip">有独立代理选「会话粘性轮询」，均摊并发压力；没有买代理、全走本机直连 IP，强烈建议选「单号独占」——锁死 1 个号用到耗尽或异常再冷却切号，最像真人使用。</span>
                         </span>
@@ -445,7 +449,7 @@
                     <div class="field-row">
                       <div class="field-label-row">
                         <label class="field-label" for="setSwitchCool" data-i18n="policy.switchCool">切号冷却 (秒)</label>
-                        <span class="help-tip" tabindex="0" aria-label="切号冷却说明">
+                        <span class="help-tip" tabindex="0" aria-label="切号冷却说明" data-i18n-aria="policy.switchCool">
                           <span class="help-tip-icon">?</span>
                           <span class="help-tip-pop" role="tooltip" data-i18n="policy.switchCoolTip">单号独占模式下切换账号前的静默等待时间。避免同一 IP 秒级换号触发风控，直连建议保留 60～300 秒；设 0 表示不等待。</span>
                         </span>
@@ -456,18 +460,40 @@
                     <div class="field-row">
                       <div class="field-label-row">
                         <label class="field-label" for="setConc" data-i18n="policy.conc">单号并发</label>
-                        <span class="help-tip" tabindex="0" aria-label="单号并发说明">
+                        <span class="help-tip" tabindex="0" aria-label="单号并发说明" data-i18n-aria="policy.conc">
                           <span class="help-tip-icon">?</span>
-                          <span class="help-tip-pop" role="tooltip" data-i18n="policy.concTip">同一账号允许同时进行中的最大请求数。官方 CLI 默认串行对话，保持 1 最安全；调高容易触发限流或异常风控。</span>
+                          <span class="help-tip-pop" role="tooltip" data-i18n="policy.concTip">同一账号允许同时进行中的最大请求数。默认 3（兼顾并发与稳定），超额并发会自动排队等待，不会立刻 503。</span>
                         </span>
                       </div>
-                      <input id="setConc" class="input" type="number" min="1" max="10" value="1">
-                      <span class="field-hint" data-i18n="policy.concHint">范围 1..10，建议保持 1 降低风控</span>
+                      <input id="setConc" class="input" type="number" min="1" max="10" value="3">
+                      <span class="field-hint" data-i18n="policy.concHint">范围 1..10，默认 3，超额请求自动排队</span>
+                    </div>
+                    <div class="field-row">
+                      <div class="field-label-row">
+                        <label class="field-label" for="setQueueWait" data-i18n="policy.queueWait">排队超时 (秒)</label>
+                        <span class="help-tip" tabindex="0" aria-label="排队超时说明" data-i18n-aria="policy.queueWait">
+                          <span class="help-tip-icon">?</span>
+                          <span class="help-tip-pop" role="tooltip" data-i18n="policy.queueWaitTip">账号槽位已满时，新请求在本地 FIFO 队列等待的最长时间。超时或队列满返回 429 + Retry-After；设 0 表示不排队立即拒绝。</span>
+                        </span>
+                      </div>
+                      <input id="setQueueWait" class="input" type="number" min="0" max="300" value="30">
+                      <span class="field-hint" data-i18n="policy.queueWaitHint">范围 0..300，设 0 关闭排队</span>
+                    </div>
+                    <div class="field-row">
+                      <div class="field-label-row">
+                        <label class="field-label" for="setQueueMax" data-i18n="policy.queueMax">最大排队数</label>
+                        <span class="help-tip" tabindex="0" aria-label="最大排队数说明" data-i18n-aria="policy.queueMax">
+                          <span class="help-tip-icon">?</span>
+                          <span class="help-tip-pop" role="tooltip" data-i18n="policy.queueMaxTip">同一区域最多允许同时排队的请求数。超出后直接返回 429，防止瞬时突发堆积过多请求；设 0 关闭排队。</span>
+                        </span>
+                      </div>
+                      <input id="setQueueMax" class="input" type="number" min="0" max="200" value="32">
+                      <span class="field-hint" data-i18n="policy.queueMaxHint">范围 0..200，防并发堆积</span>
                     </div>
                     <div class="field-row">
                       <div class="field-label-row">
                         <label class="field-label" for="setHold" data-i18n="policy.hold">连坐急停 (秒)</label>
-                        <span class="help-tip" tabindex="0" aria-label="连坐急停说明">
+                        <span class="help-tip" tabindex="0" aria-label="连坐急停说明" data-i18n-aria="policy.hold">
                           <span class="help-tip-icon">?</span>
                           <span class="help-tip-pop" role="tooltip" data-i18n="policy.holdTip">某个账号命中 11140 风控封禁后，立即禁用该号并暂停同区域（cn 或 intl）派发的时长。避免立刻换号硬撞引发连坐封号，建议 300 秒；设 0 则只禁用当前号不暂停整区。</span>
                         </span>
@@ -479,10 +505,10 @@
                   <div class="pref-divider"></div>
                   <div class="pref-row">
                     <div class="pref-info">
-                      <span class="pref-label">设备票据 (X-Device-Token)</span>
+                      <span class="pref-label" data-i18n="policy.deviceTokenTitle">设备票据 (X-Device-Token)</span>
                       <span id="deviceTokenStatusLine" class="field-hint mono" data-i18n="policy.deviceTokenUnconfigured">未配置</span>
                     </div>
-                    <button id="btnGoFeedersTab" class="btn btn-sm" type="button">前往配置</button>
+                    <button id="btnGoFeedersTab" class="btn btn-sm" type="button" data-i18n="policy.goFeeders">前往配置</button>
                   </div>
                   <div class="pref-divider"></div>
                   <div class="field-row">
@@ -503,52 +529,65 @@
             <div class="surface-panel">
               <div class="panel-head">
                 <div>
-                  <h3>设备票据源</h3>
-                  <span id="feederSummaryLine" class="field-hint mono">未配置 · 默认仅 CN 生效</span>
+                  <h3 data-i18n="feeders.title">设备票据源</h3>
+                  <span id="feederSummaryLine" class="field-hint mono" data-i18n="feeders.summaryDefault">未配置 · 默认仅 CN 生效</span>
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-                  <button id="btnReloadAllFeeders" class="btn btn-sm" type="button">全部检测</button>
-                  <button id="btnOpenAddFeeder" class="btn btn-primary btn-sm" type="button">添加取票源</button>
+                  <button id="btnReloadAllFeeders" class="btn btn-ghost btn-sm" type="button" data-i18n="feeders.checkAll">全部检测</button>
+                  <button id="btnOpenImportFeeders" class="btn btn-sm" type="button" data-i18n="feeders.importBtn">批量导入</button>
+                  <button id="btnOpenAddFeeder" class="btn btn-primary btn-sm" type="button" data-i18n="feeders.addBtn">添加取票源</button>
+                </div>
+              </div>
+              <div id="feederToolbar" class="feeder-toolbar" hidden>
+                <input id="feederSearchInput" class="input input-sm feeder-search" type="search" placeholder="搜索名称、地址或绑定账号" data-i18n-placeholder="feeders.searchPlaceholder" aria-label="搜索取票源" data-i18n-aria="feeders.searchPlaceholder">
+                <div class="segmented segmented-sm" role="group" aria-label="按状态筛选" data-i18n-aria="feeders.filterAria">
+                  <button type="button" class="seg-btn is-active" data-feeder-filter="all" data-i18n="feeders.filterAll">全部</button>
+                  <button type="button" class="seg-btn" data-feeder-filter="ready" data-i18n="feeders.filterReady">就绪</button>
+                  <button type="button" class="seg-btn" data-feeder-filter="error" data-i18n="feeders.filterError">异常</button>
+                  <button type="button" class="seg-btn" data-feeder-filter="disabled" data-i18n="feeders.filterDisabled">停用</button>
                 </div>
               </div>
               <div id="feedersList" class="row-list"></div>
-              <p class="feeder-guide-note">没有现成服务器？可用 <a href="https://sealos.cn/invite/9MQB9GEW" target="_blank" rel="noopener noreferrer">Sealos 云平台</a> 部署取票容器（邀请注册领 10 元奖励金）。</p>
+              <div id="feedersMoreWrap" class="feeder-more-wrap" hidden>
+                <button id="btnFeedersShowMore" class="btn btn-ghost btn-sm" type="button"></button>
+              </div>
+              <p class="feeder-guide-note"><span data-i18n="feeders.sealosPre">没有现成服务器？可用 </span><a href="https://sealos.cn/invite/9MQB9GEW" target="_blank" rel="noopener noreferrer" data-i18n="feeders.sealosLink">Sealos 云平台</a><span data-i18n="feeders.sealosPost"> 部署取票容器（邀请注册领 10 元奖励金）。</span></p>
               <details class="feeder-advanced">
-                <summary><svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><span>部署说明与常见问题</span></summary>
+                <summary><svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><span data-i18n="feeders.guideTitle">部署说明与常见问题</span></summary>
                 <div class="feeder-guide-grid">
                   <div>
-                    <div class="feeder-guide-title">部署位置</div>
-                    <p class="feeder-guide-text">任意可运行 <code>ops/turing-feeder</code> 或官方 SDK 的机器，无需与网关同机；开启 <code>FEEDER_HTTP_PORT</code> 与 <code>FEEDER_API_KEY</code> 后填 HTTP 地址即可。</p>
+                    <div class="feeder-guide-title" data-i18n="feeders.guideDeployTitle">部署位置</div>
+                    <p class="feeder-guide-text" data-i18n-html="feeders.guideDeployHtml">任意可运行 <code>ops/turing-feeder</code> 或官方 SDK 的机器，无需与网关同机；开启 <code>FEEDER_HTTP_PORT</code> 与 <code>FEEDER_API_KEY</code> 后填 HTTP 地址即可。</p>
                   </div>
                   <div>
-                    <div class="feeder-guide-title">单容器多路</div>
-                    <p class="feeder-guide-text">设置 <code>WINE_PROFILES=1,2,3</code> 后可通过 <code>/token/1</code>、<code>/token/2</code> 等多路取票（<code>/tokens</code> 查列表）。</p>
+                    <div class="feeder-guide-title" data-i18n="feeders.guideMultiTitle">单容器多路</div>
+                    <p class="feeder-guide-text" data-i18n-html="feeders.guideMultiHtml">设置 <code>WINE_PROFILES=1,2,3</code> 后可通过 <code>/token/1</code>、<code>/token/2</code> 等多路取票（<code>/tokens</code> 查列表）。</p>
                   </div>
                   <div>
-                    <div class="feeder-guide-title">票据每次不同</div>
-                    <p class="feeder-guide-text">官方 SDK 含动态时间戳与随机密文，内容不同 ≠ 设备指纹不同；网关每 60s 自动缓存拉取。</p>
+                    <div class="feeder-guide-title" data-i18n="feeders.guideDiffTitle">票据每次不同</div>
+                    <p class="feeder-guide-text" data-i18n="feeders.guideDiffText">官方 SDK 含动态时间戳与随机密文，内容不同 ≠ 设备指纹不同；网关每 60s 自动缓存拉取。</p>
                   </div>
                 </div>
               </details>
               <details class="feeder-advanced">
-                <summary><svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><span>高级 / 备用方式</span></summary>
+                <summary><svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><span data-i18n="feeders.advancedTitle">高级 / 备用方式</span></summary>
                 <div class="feeder-advanced-body">
                   <div class="field-row">
-                    <label class="field-label" for="setDeviceTokenFile">兜底本地文件或目录</label>
+                    <label class="field-label" for="setDeviceTokenFile" data-i18n="feeders.fallbackFile">兜底本地文件或目录</label>
                     <div class="inline-form">
                       <input id="setDeviceTokenFile" class="input mono" type="text" placeholder="/turing-token/device-token.txt">
-                      <button id="btnSaveFeederAdvanced" class="btn btn-sm" type="button">保存</button>
+                      <button id="btnSaveFeederAdvanced" class="btn btn-sm" type="button" data-i18n="common.save">保存</button>
                     </div>
                   </div>
                   <label class="checkbox-pill" style="align-self:flex-start">
                     <input id="setDeviceTokenIntl" type="checkbox">
-                    <span>国际版也启用设备票据</span>
+                    <span data-i18n="feeders.enableIntl">国际版也启用设备票据</span>
                   </label>
                   <div class="field-row">
-                    <span class="field-label">反向推送命令</span>
+                    <span class="field-label" data-i18n="feeders.pushCmdLabel">反向推送命令</span>
                     <div class="code-copy-box">
                       <code id="feederPushCurl" class="mono">curl -X PUT http://127.0.0.1:8790/api/admin/device-token/accounts/账号UID -H "Authorization: Bearer 你的API_Key" -H "Content-Type: application/json" -d '{"token":"v3:...","ttl_seconds":600}'</code>
-                      <button class="btn btn-ghost btn-icon" type="button" data-copy-target="feederPushCurl" aria-label="复制推送命令">
+                      <button class="btn btn-ghost btn-icon" type="button" data-copy-target="feederPushCurl" aria-label="复制推送命令" data-i18n-aria="feeders.copyPushAria">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                       </button>
                     </div>
@@ -670,8 +709,11 @@
                 <div class="about-hero">
                   <img class="brand-logo is-lg" src="/workbuddy-logo.svg" alt="WorkBuddy" width="40" height="40">
                   <div class="about-hero-meta">
-                    <div class="about-name">WorkBuddy CLI Proxy</div>
-                    <div class="mono muted" style="font-size:12px">codebuddy-cli-proxy</div>
+                    <div class="about-name-row">
+                      <span class="about-name">WorkBuddy CLI Proxy</span>
+                      <span id="aboutAppVersion" class="panel-tag mono">v0.1.0</span>
+                    </div>
+                    <div id="aboutBuildMeta" class="mono muted" style="font-size:12px">codebuddy-cli-proxy</div>
                   </div>
                 </div>
                 <p class="about-desc" data-i18n="about.projectDesc">零第三方依赖、纯 Go 单二进制的 CodeBuddy CLI 2.192.0 纯净反代网关。针对多账号隔离与防连坐场景做了定制化开发，移除桌面端与 VSCode 历史包袱。</p>
@@ -705,18 +747,98 @@
                     <p class="field-hint" data-i18n="about.refUiDesc">参考其无侧栏居中工作台、顶部工具胶囊与底部 Floating Dock 导航布局，并在此基础上适配本项目的双语与亮/暗主题控制台。</p>
                     <div id="aboutRefUiLink" class="about-link-slot"></div>
                   </div>
-                  <div class="pref-divider"></div>
-                  <div class="about-ref-item">
-                    <div class="about-ref-head">
-                      <span class="about-ref-name">WorkBuddy2 API-Hub</span>
-                      <span class="panel-tag" data-i18n="about.refCoreRole">内核反代参考</span>
-                    </div>
-                    <p class="field-hint" data-i18n="about.refCoreDesc">参考其核心反代运行与调度思路，随后完成纯 CLI 2.192.0 协议锁死、去除桌面端任务/打卡、图灵盾 Linux 画像与防连坐急停等定制化开发。</p>
-                    <div id="aboutRefCoreLink" class="about-link-slot"></div>
-                  </div>
                 </div>
-                <div class="pref-divider"></div>
-                <p class="muted" style="margin:0;font-size:12px" data-i18n="about.disclaimer">本项目仅用于技术学习与个人代理网关场景，请合理使用并遵守上游服务条款。</p>
+              </div>
+            </div>
+
+            <div class="surface-panel update-panel" style="margin-top:16px">
+              <div class="panel-head">
+                <div>
+                  <h3 data-i18n="update.title">版本更新</h3>
+                  <span id="updateLastChecked" class="field-hint mono">—</span>
+                </div>
+                <span id="updateModeTag" class="panel-tag mono">binary</span>
+              </div>
+
+              <div class="update-status-row">
+                <div class="update-status-main">
+                  <span id="updateStatusDot" class="dot is-ready"></span>
+                  <span id="updateStatusText" class="update-status-text" data-i18n="update.notChecked">尚未检查更新</span>
+                  <span id="updateLatestTag" class="panel-tag mono" hidden></span>
+                </div>
+                <div class="update-actions">
+                  <a id="updateReleaseLink" class="btn btn-ghost btn-sm" href="#" target="_blank" rel="noopener noreferrer" hidden data-i18n="update.viewRelease">查看发布页</a>
+                  <button id="btnCheckUpdate" class="btn btn-sm" type="button" data-i18n="update.checkBtn">检查更新</button>
+                  <button id="btnInstallUpdate" class="btn btn-primary btn-sm" type="button" hidden data-i18n="update.installBtn">立即更新</button>
+                </div>
+              </div>
+
+              <div id="updateErrorBanner" class="update-error-banner" hidden></div>
+
+              <div id="updateProgressWrap" class="update-progress-wrap" hidden>
+                <div class="update-progress-head">
+                  <span id="updateProgressText" class="field-hint"></span>
+                  <span id="updateProgressPct" class="mono muted" style="font-size:12px"></span>
+                </div>
+                <div class="update-progress-track">
+                  <div id="updateProgressFill" class="update-progress-fill" style="width:0%"></div>
+                </div>
+              </div>
+
+              <div id="updateDockerBox" class="update-docker-box" hidden>
+                <p id="updateDockerReason" class="field-hint" style="margin:0"></p>
+                <div class="code-copy-box">
+                  <code id="updateDockerCmd" class="mono">docker compose pull && docker compose up -d</code>
+                  <button class="btn btn-ghost btn-icon" type="button" data-copy-target="updateDockerCmd" aria-label="复制升级命令" data-i18n-aria="update.copyCmdAria">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <details id="updateNotesDetails" class="feeder-advanced" hidden>
+                <summary><svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><span data-i18n="update.notesTitle">更新日志</span></summary>
+                <pre id="updateNotesText" class="update-notes-pre mono"></pre>
+              </details>
+
+              <div class="pref-divider"></div>
+
+              <div class="pref-row">
+                <div class="pref-info">
+                  <label class="pref-label" for="setUpdateAutoCheck" data-i18n="update.autoCheckLabel">每日自动检查更新</label>
+                  <span class="field-hint" data-i18n="update.autoCheckHint">开启后每 24 小时静默查询一次 GitHub 稳定版，不会自动安装</span>
+                </div>
+                <label class="switch" aria-label="每日自动检查更新" data-i18n-aria="update.autoCheckLabel">
+                  <input id="setUpdateAutoCheck" type="checkbox">
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+
+              <div class="pref-divider"></div>
+
+              <div class="pref-row">
+                <div class="pref-info">
+                  <label class="pref-label" for="setUpdateProxySlot" data-i18n="update.proxyLabel">更新网络代理</label>
+                  <span class="field-hint" data-i18n="update.proxyHint">用于访问 GitHub Releases 检查与下载更新包</span>
+                </div>
+                <select id="setUpdateProxySlot" class="select select-compact" aria-label="更新网络代理" data-i18n-aria="update.proxyLabel">
+                  <option value="" data-i18n="update.proxyDirect">直连</option>
+                  <option value="system" data-i18n="update.proxySystem">跟随系统代理</option>
+                </select>
+              </div>
+
+              <div class="pref-divider"></div>
+
+              <div class="field-row">
+                <div class="field-label-row">
+                  <label class="pref-label" for="setUpdateGithubToken" data-i18n="update.tokenLabel">GitHub Token（可选）</label>
+                  <span id="updateGithubTokenBadge" class="panel-tag mono" hidden></span>
+                </div>
+                <span class="field-hint" data-i18n="update.tokenHint">共享 IP 触发 GitHub 匿名限流（60 次/小时）时，填写自己的只读 Personal Access Token 即可改用个人额度（5000 次/小时，无需任何写权限）。</span>
+                <div class="inline-form">
+                  <input id="setUpdateGithubToken" class="input mono" type="password" autocomplete="new-password" placeholder="ghp_... 或 github_pat_...（无需勾选权限）" data-i18n-placeholder="update.tokenPlaceholder">
+                  <button id="btnSaveUpdateGithubToken" class="btn btn-sm" type="button" data-i18n="common.save">保存</button>
+                  <button id="btnClearUpdateGithubToken" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="update.tokenClearBtn">清除</button>
+                </div>
               </div>
             </div>
           </div>
@@ -784,7 +906,7 @@
   <aside id="inspectorDrawer" class="drawer" aria-label="账号详情" data-i18n-aria="drawer.aria" hidden>
     <div class="drawer-head">
       <div>
-        <h3 class="drawer-title" id="drawerTitle">账号详情</h3>
+        <h3 class="drawer-title" id="drawerTitle" data-i18n="drawer.title">账号详情</h3>
         <div class="uid-code" id="drawerSub" style="margin-top:4px"></div>
       </div>
       <button id="drawerCloseBtn" class="btn btn-ghost btn-icon" type="button" aria-label="关闭抽屉" data-i18n-aria="drawer.closeAria">
@@ -805,6 +927,18 @@
       <div id="drawerAlert" class="drawer-alert" hidden></div>
 
       <div id="drawerCreditsCard" class="drawer-credit-card" hidden></div>
+
+      <div id="drawerUsageCard" class="drawer-usage-card">
+        <div class="drawer-usage-head">
+          <span data-i18n="drawer.usageTitle">Token 用量</span>
+          <div class="segmented segmented-sm" role="group" aria-label="用量时间范围" data-i18n-aria="stats.rangeAria">
+            <button type="button" class="seg-btn is-active" data-drawer-usage-range="24h" data-i18n="drawer.usage24h">24h</button>
+            <button type="button" class="seg-btn" data-drawer-usage-range="7d" data-i18n="drawer.usage7d">7d</button>
+            <button type="button" class="seg-btn" data-drawer-usage-range="all" data-i18n="drawer.usageAll">全部</button>
+          </div>
+        </div>
+        <div id="drawerUsageBody" class="drawer-usage-body"></div>
+      </div>
 
       <div class="header-inspector">
         <div class="header-inspector-head">
@@ -886,7 +1020,8 @@
         </div>
         <p id="editProxyError" class="login-error" hidden></p>
         <div class="modal-foot">
-          <button id="editProxyCancelBtn" class="btn" type="button" data-i18n="common.cancel">取消</button>
+          <button id="editProxyDeleteBtn" class="btn btn-ghost btn-row-danger modal-foot-start" type="button" data-i18n="common.delete">删除</button>
+          <button id="editProxyCancelBtn" class="btn btn-ghost" type="button" data-i18n="common.cancel">取消</button>
           <button id="editProxySaveBtn" class="btn btn-primary" type="submit" data-i18n="editProxy.save">保存修改</button>
         </div>
       </form>
@@ -896,64 +1031,86 @@
   <!-- Add / Edit Feeder Modal -->
   <div id="feederModal" class="modal-backdrop" hidden>
     <div class="modal-card" style="max-width:520px" role="dialog" aria-modal="true" aria-labelledby="feederModalTitle">
-      <h3 id="feederModalTitle" class="modal-title">添加取票源</h3>
+      <h3 id="feederModalTitle" class="modal-title" data-i18n="feeders.modalAddTitle">添加取票源</h3>
       <form id="feederForm" style="display:flex;flex-direction:column;gap:14px">
         <div class="field-row">
-          <label class="field-label" for="feederNameInput">名称</label>
-          <input id="feederNameInput" class="input mono" type="text" placeholder="例如 aliyun-1" required>
+          <label class="field-label" for="feederNameInput" data-i18n="feeders.fieldName">名称</label>
+          <input id="feederNameInput" class="input mono" type="text" placeholder="例如 aliyun-1" data-i18n-placeholder="feeders.namePlaceholder" required>
         </div>
         <div class="field-row">
-          <span class="field-label">取票方式</span>
-          <div class="segmented" role="group" aria-label="取票方式">
-            <button type="button" class="seg-btn is-active" data-feeder-mode="http">HTTP 接口</button>
-            <button type="button" class="seg-btn" data-feeder-mode="file">本地文件</button>
+          <span class="field-label" data-i18n="feeders.fieldMode">取票方式</span>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div class="segmented" role="group" aria-label="取票方式" data-i18n-aria="feeders.fieldMode">
+              <button type="button" class="seg-btn is-active" data-feeder-mode="http" data-i18n="feeders.modeHttp">HTTP 接口</button>
+              <button type="button" class="seg-btn" data-feeder-mode="file" data-i18n="feeders.modeFile">本地文件</button>
+            </div>
+            <button id="feederTestBtn" class="btn btn-ghost btn-sm" type="button" data-i18n="feeders.testConnBtn">测试连接</button>
           </div>
         </div>
         <div id="feederHttpFields" style="display:flex;flex-direction:column;gap:12px">
           <div class="field-row">
-            <label class="field-label" for="feederUrlInput">接口地址</label>
+            <label class="field-label" for="feederUrlInput" data-i18n="feeders.fieldUrl">接口地址</label>
             <input id="feederUrlInput" class="input mono" type="url" placeholder="http://IP:18790/token">
-            <span class="field-hint">支持 <code>/token</code>、<code>/token/1</code>，自动缓存 60s</span>
+            <span class="field-hint" data-i18n-html="feeders.urlHintHtml">支持 <code>/token</code>、<code>/token/1</code>，自动缓存 60s</span>
           </div>
           <div class="field-row">
-            <label class="field-label" for="feederApiKeyInput">取票密钥（可选）</label>
-            <input id="feederApiKeyInput" class="input mono" type="password" autocomplete="new-password" placeholder="留空表示不启用密钥">
+            <label class="field-label" for="feederApiKeyInput" data-i18n="feeders.fieldApiKey">取票密钥（可选）</label>
+            <input id="feederApiKeyInput" class="input mono" type="password" autocomplete="new-password" placeholder="留空表示不启用密钥" data-i18n-placeholder="feeders.apiKeyPlaceholder">
             <label id="feederClearKeyWrap" class="checkbox-pill" style="align-self:flex-start;margin-top:2px" hidden>
               <input id="feederClearKeyInput" type="checkbox">
-              <span>清除已保存密钥</span>
+              <span data-i18n="feeders.clearApiKey">清除已保存密钥</span>
             </label>
           </div>
         </div>
         <div id="feederFileFields" class="field-row" hidden>
-          <label class="field-label" for="feederPathInput">令牌文件路径</label>
+          <label class="field-label" for="feederPathInput" data-i18n="feeders.fieldPath">令牌文件路径</label>
           <input id="feederPathInput" class="input mono" type="text" placeholder="/opt/turing-feeder-1/turing-token/device-token.txt">
         </div>
         <div class="field-row">
-          <span class="field-label">绑定账号</span>
+          <div class="feeder-picker-head">
+            <span class="field-label" data-i18n="feeders.fieldBindAccounts">绑定账号</span>
+            <div class="feeder-picker-meta">
+              <span id="feederPickedCount" class="mono muted"></span>
+              <button id="feederClearPickedBtn" class="btn-link" type="button" data-i18n="feeders.clearPicked" hidden>清空</button>
+            </div>
+          </div>
+          <input id="feederAccountSearch" class="input input-sm" type="search" placeholder="搜索昵称、邮箱或 UID" data-i18n-placeholder="feeders.accountSearchPlaceholder" aria-label="搜索绑定账号" data-i18n-aria="feeders.accountSearchPlaceholder" hidden>
           <div id="feederAccountsPicker" class="feeder-account-grid"></div>
-        </div>
-        <div class="field-row">
-          <label class="field-label" for="feederPrefixesInput">UID 前缀匹配（可选）</label>
-          <input id="feederPrefixesInput" class="input mono" type="text" placeholder="逗号分隔，如 grp-a-, vip-">
         </div>
         <label class="checkbox-pill" style="align-self:flex-start">
           <input id="feederDefaultInput" type="checkbox">
-          <span>设为默认取票源</span>
+          <span data-i18n="feeders.fieldSetDefault">设为默认取票源</span>
         </label>
         <p id="feederModalMsg" class="login-error" hidden></p>
         <div class="modal-foot">
-          <button id="feederCancelBtn" class="btn" type="button">取消</button>
-          <button id="feederTestBtn" class="btn btn-ghost" type="button">测试连接</button>
-          <button id="feederSaveBtn" class="btn btn-primary" type="submit">保存并检测</button>
+          <button id="feederDeleteBtn" class="btn btn-ghost btn-row-danger modal-foot-start" type="button" data-i18n="common.delete" hidden>删除</button>
+          <button id="feederCancelBtn" class="btn btn-ghost" type="button" data-i18n="common.cancel">取消</button>
+          <button id="feederSaveBtn" class="btn btn-primary" type="submit" data-i18n="feeders.saveAndTestBtn">保存并检测</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Batch Import Feeders Modal -->
+  <div id="importFeedersModal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="importFeedersTitle">
+      <h3 id="importFeedersTitle" class="modal-title" data-i18n="feeders.importTitle">批量导入取票源</h3>
+      <p class="muted" style="margin:0;font-size:13px" data-i18n="feeders.importHint">粘贴 account-oauth-hub「导出 Proxy 配置」的 JSON，同名自动更新并保留已有账号绑定。</p>
+      <div id="importFeedersDropZone" class="drop-zone" data-i18n="feeders.importDropZone">点击选择 JSON 文件，或直接拖拽到这里</div>
+      <input id="importFeedersFileInput" type="file" accept=".json,application/json" hidden>
+      <textarea id="importFeedersTextarea" class="textarea" placeholder='{"deviceTokenFeeders": [{"name": "hz1", "url": "https://.../token/hz1", "apiKey": "..."}]}'></textarea>
+      <p id="importFeedersError" class="login-error" hidden></p>
+      <div class="modal-foot">
+        <button id="importFeedersCancelBtn" class="btn" type="button" data-i18n="common.cancel">取消</button>
+        <button id="importFeedersSubmitBtn" class="btn btn-primary" type="button" data-i18n="feeders.importSubmit">开始导入</button>
+      </div>
     </div>
   </div>
 
   <!-- Custom Confirm Modal -->
   <div id="confirmModal" class="modal-backdrop" hidden>
     <div class="modal-card" style="max-width:400px" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-      <h3 id="confirmTitle" class="modal-title">确认操作</h3>
+      <h3 id="confirmTitle" class="modal-title" data-i18n="common.confirmTitle">确认操作</h3>
       <p id="confirmMessage" class="muted" style="margin:0;font-size:14px"></p>
       <div class="modal-foot">
         <button id="confirmCancelBtn" class="btn" type="button" data-i18n="common.cancel">取消</button>

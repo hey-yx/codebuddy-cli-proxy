@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
@@ -13,11 +14,13 @@ import (
 	"syscall"
 	"time"
 
+	"codebuddy-cli-proxy/internal/buildinfo"
 	"codebuddy-cli-proxy/internal/config"
 	"codebuddy-cli-proxy/internal/protocol"
 	"codebuddy-cli-proxy/internal/proxy"
 	"codebuddy-cli-proxy/internal/server"
 	"codebuddy-cli-proxy/internal/store"
+	"codebuddy-cli-proxy/internal/updater"
 	"codebuddy-cli-proxy/web"
 )
 
@@ -25,7 +28,16 @@ func main() {
 	addrFlag := flag.String("addr", "", "listen address (default 127.0.0.1:8790)")
 	dataDirFlag := flag.String("data-dir", "", "data directory (default ./data)")
 	webDirFlag := flag.String("web-dir", "", "serve static web files from directory instead of embedded assets")
+	versionFlag := flag.Bool("version", false, "print version information and exit")
+	versionShortFlag := flag.Bool("v", false, "print version information and exit (shorthand)")
 	flag.Parse()
+
+	if *versionFlag || *versionShortFlag {
+		fmt.Println(buildinfo.Current().String())
+		return
+	}
+
+	updater.CleanupBackup("")
 
 	dataDir := strings.TrimSpace(*dataDirFlag)
 	if dataDir == "" {
@@ -49,7 +61,6 @@ func main() {
 		log.Printf("node TLS bridge unavailable (%v), falling back to Go net/http", bErr)
 	} else {
 		pool.SetNodeBridge(bridge)
-		defer bridge.Close()
 	}
 
 	presenceCtx, presenceCancel := context.WithCancel(context.Background())
@@ -57,6 +68,21 @@ func main() {
 	if os.Getenv("CCP_DISABLE_PRESENCE") != "1" {
 		pool.StartPresence(presenceCtx)
 	}
+
+	restartCh := make(chan string, 1)
+	upd := updater.NewManager(updater.Options{
+		Config:  cfg,
+		DataDir: dataDir,
+		RestartFunc: func(exePath string) error {
+			select {
+			case restartCh <- exePath:
+				return nil
+			default:
+				return updater.ErrBusy
+			}
+		},
+	})
+	upd.StartBackground(presenceCtx)
 
 	snap := cfg.Snapshot()
 	listenAddr := strings.TrimSpace(*addrFlag)
@@ -82,6 +108,7 @@ func main() {
 	}
 
 	srv := server.New(cfg, pool, webFS)
+	srv.SetUpdater(upd)
 	srv.EnableSessionPersistence(filepath.Join(dataDir, "sessions.json"))
 	srv.EnableRequestLogPersistence(filepath.Join(dataDir, "requests.json"))
 	httpSrv := &http.Server{
@@ -113,12 +140,27 @@ func main() {
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	<-sigCh
+
+	var restartExe string
+	select {
+	case <-sigCh:
+	case restartExe = <-restartCh:
+	}
 
 	presenceCancel()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(ctx)
+	if bridge != nil {
+		bridge.Close()
+	}
+
+	if restartExe != "" {
+		log.Printf("restarting with updated binary: %s", restartExe)
+		if err := updater.ExecRestart(restartExe, os.Args, os.Environ()); err != nil {
+			log.Fatalf("exec restart failed: %v", err)
+		}
+	}
 }
 
 func displayHost(addr string) string {
