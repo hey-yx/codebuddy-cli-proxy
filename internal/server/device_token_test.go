@@ -346,3 +346,146 @@ func TestDeviceTokenFailClosedWhenMissingOrExpired(t *testing.T) {
 		t.Fatalf("expected failover 200 with exactly 1 upstream hit, got code=%d hits=%d body=%s", rec.Code, upstreamHits.Load(), rec.Body.String())
 	}
 }
+
+func TestBatchImportFeedersAndAutoBindAccountChannel(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	pool, err := store.NewPool(dir, cfg)
+	if err != nil {
+		t.Fatalf("new pool: %v", err)
+	}
+	srv := New(cfg, pool, nil)
+	h := srv.Handler()
+	cookie := &http.Cookie{Name: sessionCookieName, Value: srv.createSession()}
+
+	doReq := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 1. Batch import {"deviceTokenFeeders": [...]}
+	rec := doReq(http.MethodPost, "/api/admin/device-token/feeders/import", `{
+		"deviceTokenFeeders": [
+			{"name": "hz1", "url": "https://hz.example/token/hz1", "apiKey": "secret-hz-1", "enabled": true, "uids": ["u-existing"]},
+			{"name": "sh1", "url": "https://sh.example/token/sh1", "apiKey": "secret-sh-1", "enabled": true}
+		]
+	}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("batch import failed: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "secret-hz-1") || strings.Contains(rec.Body.String(), "secret-sh-1") {
+		t.Fatalf("response must redact apiKey: %s", rec.Body.String())
+	}
+	var res1 struct {
+		OK            bool                         `json:"ok"`
+		Added         int                          `json:"added"`
+		Updated       int                          `json:"updated"`
+		Total         int                          `json:"total"`
+		DefaultFeeder string                       `json:"defaultFeeder"`
+		Feeders       []config.DeviceTokenFeederView `json:"deviceTokenFeeders"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &res1); err != nil {
+		t.Fatalf("decode res1: %v", err)
+	}
+	if !res1.OK || res1.Added != 2 || res1.Updated != 0 || res1.Total != 2 || res1.DefaultFeeder != "hz1" {
+		t.Fatalf("unexpected res1: %+v", res1)
+	}
+
+	// 2. Re-import merge preserves existing uids and apiKey when omitted, and accepts {"channels": [{"api_key": ...}]}
+	rec2 := doReq(http.MethodPost, "/api/admin/device-token/feeders/import", `{
+		"channels": [
+			{"name": "hz1", "url": "https://hz-new.example/token/hz1", "enabled": true},
+			{"name": "bj1", "url": "https://bj.example/token/bj1", "api_key": "secret-bj-1", "enabled": true}
+		]
+	}`)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("re-import channels failed: code=%d body=%s", rec2.Code, rec2.Body.String())
+	}
+	if strings.Contains(rec2.Body.String(), "secret-bj-1") {
+		t.Fatalf("response must redact api_key: %s", rec2.Body.String())
+	}
+	snap := cfg.Snapshot()
+	if len(snap.DeviceTokenFeeders) != 3 {
+		t.Fatalf("expected 3 feeders after merge, got %d", len(snap.DeviceTokenFeeders))
+	}
+	for _, f := range snap.DeviceTokenFeeders {
+		if f.Name == "hz1" {
+			if f.URL != "https://hz-new.example/token/hz1" {
+				t.Fatalf("expected hz1 URL updated, got %s", f.URL)
+			}
+			if f.APIKey != "secret-hz-1" {
+				t.Fatalf("expected hz1 apiKey preserved, got %q", f.APIKey)
+			}
+			if len(f.UIDs) != 1 || f.UIDs[0] != "u-existing" {
+				t.Fatalf("expected hz1 uids preserved, got %v", f.UIDs)
+			}
+		}
+		if f.Name == "bj1" && f.APIKey != "secret-bj-1" {
+			t.Fatalf("expected bj1 api_key imported, got %q", f.APIKey)
+		}
+	}
+
+	// 3. Error validation: empty & duplicate names
+	if r := doReq(http.MethodPost, "/api/admin/device-token/feeders/import", `{"deviceTokenFeeders": []}`); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on empty list, got %d", r.Code)
+	}
+	if r := doReq(http.MethodPost, "/api/admin/device-token/feeders/import", `[{"name":"dup","url":"https://a.example/token"},{"name":"dup","url":"https://b.example/token"}]`); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on duplicate name, got %d", r.Code)
+	}
+
+	// 4. Import accounts with riskMeta.turingChannel auto-binds to matching feeder without overwriting existing binding
+	recAcc := doReq(http.MethodPost, "/api/admin/accounts/import", `[
+		{"uid": "u-new-sh", "realm": "cn", "accessToken": "ck_test_1.abc", "riskMeta": {"turingChannel": "sh1"}},
+		{"uid": "u-existing", "realm": "cn", "accessToken": "ck_test_2.abc", "riskMeta": {"turingChannel": "sh1"}}
+	]`)
+	if recAcc.Code != http.StatusOK {
+		t.Fatalf("import accounts failed: code=%d body=%s", recAcc.Code, recAcc.Body.String())
+	}
+	var accRes struct {
+		OK               bool `json:"ok"`
+		AutoBoundFeeders int  `json:"autoBoundFeeders"`
+	}
+	if err := json.Unmarshal(recAcc.Body.Bytes(), &accRes); err != nil {
+		t.Fatalf("decode accRes: %v", err)
+	}
+	if !accRes.OK || accRes.AutoBoundFeeders != 1 {
+		t.Fatalf("expected autoBoundFeeders=1, got %+v", accRes)
+	}
+	snap = cfg.Snapshot()
+	for _, f := range snap.DeviceTokenFeeders {
+		if f.Name == "hz1" && (len(f.UIDs) != 1 || f.UIDs[0] != "u-existing") {
+			t.Fatalf("existing manual binding on hz1 must not be overwritten: %v", f.UIDs)
+		}
+		if f.Name == "sh1" && (len(f.UIDs) != 1 || f.UIDs[0] != "u-new-sh") {
+			t.Fatalf("expected u-new-sh auto-bound to sh1, got %v", f.UIDs)
+		}
+	}
+
+	// 5. Importing two accounts from the SAME turingChannel with distinct exclusive turingFeeder URLs
+	// binds each account strictly to its own turingFeeder name without overwriting each other.
+	recExcl := doReq(http.MethodPost, "/api/admin/accounts/import", `[
+		{"uid": "u-excl-1", "realm": "cn", "accessToken": "ck_e1.abc", "turingChannel": "sh1", "turingFeeder": {"name": "sh1-u-excl-1", "url": "https://hub.example/api/dt/tok_excl_1_abcdef", "enabled": true}},
+		{"uid": "u-excl-2", "realm": "cn", "accessToken": "ck_e2.abc", "turingChannel": "sh1", "turingFeeder": {"name": "sh1-u-excl-2", "url": "https://hub.example/api/dt/tok_excl_2_abcdef", "enabled": true}}
+	]`)
+	if recExcl.Code != http.StatusOK {
+		t.Fatalf("import exclusive accounts failed: code=%d body=%s", recExcl.Code, recExcl.Body.String())
+	}
+	snap = cfg.Snapshot()
+	boundByName := map[string][]string{}
+	for _, f := range snap.DeviceTokenFeeders {
+		boundByName[f.Name] = f.UIDs
+	}
+	if got := boundByName["sh1-u-excl-1"]; len(got) != 1 || got[0] != "u-excl-1" {
+		t.Fatalf("expected u-excl-1 bound to sh1-u-excl-1, got %v", got)
+	}
+	if got := boundByName["sh1-u-excl-2"]; len(got) != 1 || got[0] != "u-excl-2" {
+		t.Fatalf("expected u-excl-2 bound to sh1-u-excl-2, got %v", got)
+	}
+}

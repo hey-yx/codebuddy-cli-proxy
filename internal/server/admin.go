@@ -105,8 +105,19 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	inflight, queued, _ := s.pool.QueueStats()
+	updSt := s.getUpdater().Status()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"version":                 Version,
+		"version":                 updSt.CurrentVersion,
+		"commit":                  updSt.Commit,
+		"buildDate":               updSt.BuildDate,
+		"deployMode":              updSt.DeployMode,
+		"updateAvailable":         updSt.UpdateAvailable,
+		"latestVersion":           updSt.LatestVersion,
+		"updateAutoCheck":         cfg.UpdateAutoCheck,
+		"updateProxySlot":         cfg.UpdateProxySlot,
+		"hasUpdateGithubToken":    updSt.HasGitHubToken,
+		"updateGithubTokenSource": updSt.GitHubTokenSource,
 		"cliVersion":              protocol.CLIVersion,
 		"sdkVersion":              protocol.SDKVersion,
 		"nodeVersion":             s.pool.NodeVersion(),
@@ -116,6 +127,10 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"scheduleMode":            cfg.ScheduleMode,
 		"switchCooldownSeconds":   cfg.SwitchCooldownSeconds,
 		"maxConcurrentPerAccount": cfg.MaxConcurrentPerAccount,
+		"queueWaitSeconds":        cfg.QueueWaitSeconds,
+		"queueMaxSize":            cfg.QueueMaxSize,
+		"inflightTotal":           inflight,
+		"queuedTotal":             queued,
 		"restrictionHoldSeconds":  cfg.RestrictionHoldSeconds,
 		"cnChatUpstream":          cfg.CNChatUpstream,
 		"deviceTokenFile":         cfg.DeviceTokenFile,
@@ -157,13 +172,37 @@ func (s *Server) handleImportAccounts(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "import_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"ok":       true,
 		"added":    added,
 		"updated":  updated,
 		"warnings": warnings,
 		"accounts": s.pool.Views(),
-	})
+	}
+	channelByUID := map[string]string{}
+	feederSpecs := map[string]config.DeviceTokenFeeder{}
+	for _, acc := range accounts {
+		ch := strings.TrimSpace(acc.TuringChannel)
+		if acc.TuringFeeder != nil && strings.TrimSpace(acc.TuringFeeder.Name) != "" && strings.TrimSpace(acc.TuringFeeder.URL) != "" {
+			fName := strings.TrimSpace(acc.TuringFeeder.Name)
+			feederSpecs[fName] = *acc.TuringFeeder
+			ch = fName
+		}
+		if ch != "" {
+			channelByUID[acc.UID] = ch
+		}
+	}
+	if len(channelByUID) > 0 || len(feederSpecs) > 0 {
+		if cfg, created, bound, bErr := s.cfg.AutoBindAccountFeedersWithSpecs(channelByUID, feederSpecs); bErr == nil && (created > 0 || bound > 0) {
+			st := s.pool.ReloadDeviceToken()
+			resp["autoCreatedFeeders"] = created
+			resp["autoBoundFeeders"] = bound
+			resp["deviceTokenFeeders"] = config.RedactedFeeders(cfg.DeviceTokenFeeders)
+			resp["defaultFeeder"] = cfg.DefaultFeeder
+			resp["deviceTokenStatus"] = st
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) {
@@ -654,7 +693,7 @@ func (s *Server) handleDeleteKey(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	var patch config.SettingsPatch
-	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&patch); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 256<<10)).Decode(&patch); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "bad_request", "请求格式错误")
 		return
 	}
@@ -666,18 +705,27 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	if patch.NewPanelPassword != nil {
 		s.revokeOtherSessions(r)
 	}
+	if patch.MaxConcurrentPerAccount != nil || patch.ScheduleMode != nil || patch.QueueWaitSeconds != nil || patch.QueueMaxSize != nil {
+		s.pool.NotifySlotsChanged()
+	}
+	if patch.UpdateAutoCheck != nil && *patch.UpdateAutoCheck {
+		s.getUpdater().Wake()
+	}
 	var devStatus store.DeviceTokenStatus
 	if patch.DeviceTokenFile != nil || patch.DeviceTokenIntl != nil || patch.DeviceTokenFeeders != nil || patch.DefaultFeeder != nil {
 		devStatus = s.pool.ReloadDeviceToken()
 	} else {
 		devStatus = s.pool.DeviceTokenStatus()
 	}
+	updSt := s.getUpdater().Status()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":                      true,
 		"defaultRealm":            cfg.DefaultRealm,
 		"scheduleMode":            cfg.ScheduleMode,
 		"switchCooldownSeconds":   cfg.SwitchCooldownSeconds,
 		"maxConcurrentPerAccount": cfg.MaxConcurrentPerAccount,
+		"queueWaitSeconds":        cfg.QueueWaitSeconds,
+		"queueMaxSize":            cfg.QueueMaxSize,
 		"restrictionHoldSeconds":  cfg.RestrictionHoldSeconds,
 		"cnChatUpstream":          cfg.CNChatUpstream,
 		"deviceTokenFile":         cfg.DeviceTokenFile,
@@ -685,6 +733,10 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		"deviceTokenFeeders":      config.RedactedFeeders(cfg.DeviceTokenFeeders),
 		"defaultFeeder":           cfg.DefaultFeeder,
 		"deviceTokenStatus":       devStatus,
+		"updateAutoCheck":         cfg.UpdateAutoCheck,
+		"updateProxySlot":         cfg.UpdateProxySlot,
+		"hasUpdateGithubToken":    updSt.HasGitHubToken,
+		"updateGithubTokenSource": updSt.GitHubTokenSource,
 		"panelPasswordDefault":    cfg.PanelPasswordDefault,
 	})
 }
@@ -843,6 +895,121 @@ func (s *Server) handleUpsertFeeder(w http.ResponseWriter, r *http.Request) {
 		"defaultFeeder":      cfg.DefaultFeeder,
 		"deviceTokenStatus":  s.pool.DeviceTokenStatus(),
 		"testStatus":         testStatus,
+	})
+}
+
+func parseFeederImportMap(m map[string]any) config.DeviceTokenFeeder {
+	strField := func(keys ...string) string {
+		for _, k := range keys {
+			if v, ok := m[k]; ok && v != nil {
+				if s, ok := v.(string); ok {
+					if t := strings.TrimSpace(s); t != "" {
+						return t
+					}
+				}
+			}
+		}
+		return ""
+	}
+	strSlice := func(keys ...string) []string {
+		for _, k := range keys {
+			if raw, ok := m[k].([]any); ok {
+				out := make([]string, 0, len(raw))
+				for _, el := range raw {
+					if s, ok := el.(string); ok {
+						if t := strings.TrimSpace(s); t != "" {
+							out = append(out, t)
+						}
+					}
+				}
+				return out
+			}
+		}
+		return nil
+	}
+	f := config.DeviceTokenFeeder{
+		Name:        strField("name"),
+		URL:         strField("url"),
+		APIKey:      strField("apiKey", "api_key"),
+		Path:        strField("path"),
+		UIDs:        strSlice("uids"),
+		UIDPrefixes: strSlice("uidPrefixes", "uid_prefixes"),
+	}
+	if en, ok := m["enabled"].(bool); ok {
+		f.Enabled = &en
+	}
+	return f
+}
+
+func (s *Server) handleImportFeeders(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "bad_request", "读取导入内容失败")
+		return
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" {
+		writeJSONError(w, http.StatusBadRequest, "invalid_import", "导入内容为空")
+		return
+	}
+	var generic any
+	if err := json.Unmarshal([]byte(trimmed), &generic); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_import", "JSON 解析失败: "+err.Error())
+		return
+	}
+
+	var rawItems []any
+	replace := false
+	switch v := generic.(type) {
+	case []any:
+		rawItems = v
+	case map[string]any:
+		if rep, ok := v["replace"].(bool); ok {
+			replace = rep
+		}
+		if arr, ok := v["deviceTokenFeeders"].([]any); ok {
+			rawItems = arr
+		} else if arr, ok := v["channels"].([]any); ok {
+			rawItems = arr
+		} else if _, hasName := v["name"]; hasName {
+			rawItems = []any{v}
+		} else {
+			writeJSONError(w, http.StatusBadRequest, "invalid_import", "未找到 deviceTokenFeeders / channels 数组或取票源对象")
+			return
+		}
+	default:
+		writeJSONError(w, http.StatusBadRequest, "invalid_import", "不支持的导入格式，请提供 JSON 对象或数组")
+		return
+	}
+	if len(rawItems) == 0 {
+		writeJSONError(w, http.StatusBadRequest, "invalid_import", "导入列表为空")
+		return
+	}
+
+	items := make([]config.DeviceTokenFeeder, 0, len(rawItems))
+	for i, el := range rawItems {
+		m, ok := el.(map[string]any)
+		if !ok {
+			writeJSONError(w, http.StatusBadRequest, "invalid_import", "第 "+strconv.Itoa(i+1)+" 条记录不是 JSON 对象")
+			return
+		}
+		items = append(items, parseFeederImportMap(m))
+	}
+
+	cfg, added, updated, err := s.cfg.ImportDeviceTokenFeeders(items, replace)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_feeder", err.Error())
+		return
+	}
+	st := s.pool.ReloadDeviceToken()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                 true,
+		"added":              added,
+		"updated":            updated,
+		"total":              len(cfg.DeviceTokenFeeders),
+		"deviceTokenFeeders": config.RedactedFeeders(cfg.DeviceTokenFeeders),
+		"defaultFeeder":      cfg.DefaultFeeder,
+		"deviceTokenStatus":  st,
 	})
 }
 

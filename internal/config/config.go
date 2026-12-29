@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +23,9 @@ const (
 	DefaultRealm                  = "cn"
 	DefaultScheduleMode           = "round_robin"
 	DefaultSwitchCooldownSeconds  = 60
-	DefaultMaxConcurrentPerAcct   = 1
+	DefaultMaxConcurrentPerAcct   = 3
+	DefaultQueueWaitSeconds       = 30
+	DefaultQueueMaxSize           = 32
 	DefaultRestrictionHoldSeconds = 300
 	passwordHashRounds            = 12000
 	pbkdf2Rounds                  = 120000
@@ -79,12 +82,17 @@ type Config struct {
 	APIKeys                 []APIKey            `json:"apiKeys"`
 	ProxySlots              []ProxySlot         `json:"proxySlots"`
 	MaxConcurrentPerAccount int                 `json:"maxConcurrentPerAccount"`
+	QueueWaitSeconds        int                 `json:"queueWaitSeconds"`
+	QueueMaxSize            int                 `json:"queueMaxSize"`
 	RestrictionHoldSeconds  int                 `json:"restrictionHoldSeconds"`
 	CNChatUpstream          string              `json:"cnChatUpstream,omitempty"`
 	DeviceTokenFile         string              `json:"deviceTokenFile,omitempty"`
 	DeviceTokenIntl         bool                `json:"deviceTokenIntl,omitempty"`
 	DeviceTokenFeeders      []DeviceTokenFeeder `json:"deviceTokenFeeders,omitempty"`
 	DefaultFeeder           string              `json:"defaultFeeder,omitempty"`
+	UpdateAutoCheck         bool                `json:"updateAutoCheck,omitempty"`
+	UpdateProxySlot         string              `json:"updateProxySlot,omitempty"`
+	UpdateGitHubToken       string              `json:"updateGithubToken,omitempty"`
 }
 
 type Manager struct {
@@ -116,6 +124,14 @@ func Load(dataDir string) (*Manager, bool, error) {
 		var cfg Config
 		if err := json.Unmarshal(raw, &cfg); err != nil {
 			return nil, false, fmt.Errorf("parse config: %w", err)
+		}
+		var rawKeys map[string]json.RawMessage
+		_ = json.Unmarshal(raw, &rawKeys)
+		if _, ok := rawKeys["queueWaitSeconds"]; !ok {
+			cfg.QueueWaitSeconds = DefaultQueueWaitSeconds
+		}
+		if _, ok := rawKeys["queueMaxSize"]; !ok {
+			cfg.QueueMaxSize = DefaultQueueMaxSize
 		}
 		m.cfg = normalizeConfig(cfg)
 	}
@@ -175,6 +191,8 @@ func defaultConfig() (Config, error) {
 		APIKeys:                 []APIKey{newAPIKey("默认密钥", "")},
 		ProxySlots:              []ProxySlot{},
 		MaxConcurrentPerAccount: DefaultMaxConcurrentPerAcct,
+		QueueWaitSeconds:        DefaultQueueWaitSeconds,
+		QueueMaxSize:            DefaultQueueMaxSize,
 		RestrictionHoldSeconds:  DefaultRestrictionHoldSeconds,
 	}, nil
 }
@@ -199,6 +217,12 @@ func normalizeConfig(cfg Config) Config {
 	if cfg.MaxConcurrentPerAccount <= 0 || cfg.MaxConcurrentPerAccount > 10 {
 		cfg.MaxConcurrentPerAccount = DefaultMaxConcurrentPerAcct
 	}
+	if cfg.QueueWaitSeconds < 0 || cfg.QueueWaitSeconds > 300 {
+		cfg.QueueWaitSeconds = DefaultQueueWaitSeconds
+	}
+	if cfg.QueueMaxSize < 0 || cfg.QueueMaxSize > 200 {
+		cfg.QueueMaxSize = DefaultQueueMaxSize
+	}
 	if cfg.RestrictionHoldSeconds < 0 || cfg.RestrictionHoldSeconds > 86400 {
 		cfg.RestrictionHoldSeconds = DefaultRestrictionHoldSeconds
 	}
@@ -211,6 +235,8 @@ func normalizeConfig(cfg Config) Config {
 	cfg.CNChatUpstream = strings.TrimRight(strings.TrimSpace(cfg.CNChatUpstream), "/")
 	cfg.DeviceTokenFile = strings.TrimSpace(cfg.DeviceTokenFile)
 	cfg.DefaultFeeder = strings.TrimSpace(cfg.DefaultFeeder)
+	cfg.UpdateProxySlot = strings.TrimSpace(cfg.UpdateProxySlot)
+	cfg.UpdateGitHubToken = strings.TrimSpace(cfg.UpdateGitHubToken)
 	return cfg
 }
 
@@ -567,9 +593,14 @@ func (m *Manager) DeleteProxySlot(id string) error {
 		return errors.New("未找到指定代理槽")
 	}
 	prev := append([]ProxySlot(nil), m.cfg.ProxySlots...)
+	prevUpdateProxy := m.cfg.UpdateProxySlot
 	m.cfg.ProxySlots = append(m.cfg.ProxySlots[:idx], m.cfg.ProxySlots[idx+1:]...)
+	if m.cfg.UpdateProxySlot == id {
+		m.cfg.UpdateProxySlot = ""
+	}
 	if err := m.saveLocked(); err != nil {
 		m.cfg.ProxySlots = prev
+		m.cfg.UpdateProxySlot = prevUpdateProxy
 		return err
 	}
 	return nil
@@ -580,12 +611,17 @@ type SettingsPatch struct {
 	ScheduleMode            *string              `json:"scheduleMode,omitempty"`
 	SwitchCooldownSeconds   *int                 `json:"switchCooldownSeconds,omitempty"`
 	MaxConcurrentPerAccount *int                 `json:"maxConcurrentPerAccount,omitempty"`
+	QueueWaitSeconds        *int                 `json:"queueWaitSeconds,omitempty"`
+	QueueMaxSize            *int                 `json:"queueMaxSize,omitempty"`
 	RestrictionHoldSeconds  *int                 `json:"restrictionHoldSeconds,omitempty"`
 	CNChatUpstream          *string              `json:"cnChatUpstream,omitempty"`
 	DeviceTokenFile         *string              `json:"deviceTokenFile,omitempty"`
 	DeviceTokenIntl         *bool                `json:"deviceTokenIntl,omitempty"`
 	DeviceTokenFeeders      *[]DeviceTokenFeeder `json:"deviceTokenFeeders,omitempty"`
 	DefaultFeeder           *string              `json:"defaultFeeder,omitempty"`
+	UpdateAutoCheck         *bool                `json:"updateAutoCheck,omitempty"`
+	UpdateProxySlot         *string              `json:"updateProxySlot,omitempty"`
+	UpdateGitHubToken       *string              `json:"updateGithubToken,omitempty"`
 	NewPanelPassword        *string              `json:"newPanelPassword,omitempty"`
 }
 
@@ -620,6 +656,20 @@ func (m *Manager) UpdateSettings(p SettingsPatch) (Config, error) {
 			return Config{}, errors.New("单号并发上限范围 1..10")
 		}
 		m.cfg.MaxConcurrentPerAccount = n
+	}
+	if p.QueueWaitSeconds != nil {
+		n := *p.QueueWaitSeconds
+		if n < 0 || n > 300 {
+			return Config{}, errors.New("排队超时范围 0..300 秒")
+		}
+		m.cfg.QueueWaitSeconds = n
+	}
+	if p.QueueMaxSize != nil {
+		n := *p.QueueMaxSize
+		if n < 0 || n > 200 {
+			return Config{}, errors.New("最大排队数范围 0..200")
+		}
+		m.cfg.QueueMaxSize = n
 	}
 	if p.RestrictionHoldSeconds != nil {
 		n := *p.RestrictionHoldSeconds
@@ -674,6 +724,34 @@ func (m *Manager) UpdateSettings(p SettingsPatch) (Config, error) {
 	}
 	if p.DefaultFeeder != nil {
 		m.cfg.DefaultFeeder = strings.TrimSpace(*p.DefaultFeeder)
+	}
+	if p.UpdateAutoCheck != nil {
+		m.cfg.UpdateAutoCheck = *p.UpdateAutoCheck
+	}
+	if p.UpdateProxySlot != nil {
+		slotID := strings.TrimSpace(*p.UpdateProxySlot)
+		if slotID != "" && slotID != "system" {
+			found := false
+			for _, s := range m.cfg.ProxySlots {
+				if s.ID == slotID {
+					found = true
+					break
+				}
+			}
+			if !found {
+				m.cfg = prev
+				return Config{}, fmt.Errorf("未找到指定的更新代理槽: %s", slotID)
+			}
+		}
+		m.cfg.UpdateProxySlot = slotID
+	}
+	if p.UpdateGitHubToken != nil {
+		tok := strings.TrimSpace(*p.UpdateGitHubToken)
+		if len(tok) > 512 || strings.ContainsAny(tok, "\r\n\x00") {
+			m.cfg = prev
+			return Config{}, errors.New("GitHub Token 格式非法")
+		}
+		m.cfg.UpdateGitHubToken = tok
 	}
 	if p.NewPanelPassword != nil {
 		pw := strings.TrimSpace(*p.NewPanelPassword)
@@ -904,4 +982,197 @@ func (m *Manager) SetDefaultFeeder(name string) (Config, error) {
 	cp.ProxySlots = append([]ProxySlot(nil), m.cfg.ProxySlots...)
 	cp.DeviceTokenFeeders = cloneFeeders(m.cfg.DeviceTokenFeeders)
 	return cp, nil
+}
+
+// ImportDeviceTokenFeeders batch-imports feeders atomically.
+// When replace is false (default merge mode), existing feeders with the same name
+// preserve their APIKey (when omitted) as well as their UIDs / UIDPrefixes (when omitted).
+func (m *Manager) ImportDeviceTokenFeeders(items []DeviceTokenFeeder, replace bool) (Config, int, int, error) {
+	if len(items) == 0 {
+		return Config{}, 0, 0, errors.New("未找到任何取票源记录")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	prev := m.cfg
+	prevFeeders := cloneFeeders(m.cfg.DeviceTokenFeeders)
+
+	prevByName := make(map[string]DeviceTokenFeeder, len(prevFeeders))
+	for _, old := range prevFeeders {
+		prevByName[old.Name] = old
+	}
+
+	var next []DeviceTokenFeeder
+	idxByName := map[string]int{}
+	if !replace {
+		next = cloneFeeders(prevFeeders)
+		for i, old := range next {
+			idxByName[old.Name] = i
+		}
+	}
+
+	seenInBatch := make(map[string]bool, len(items))
+	added, updated := 0, 0
+	for _, item := range items {
+		nm := strings.TrimSpace(item.Name)
+		if nm != "" && seenInBatch[nm] {
+			return Config{}, 0, 0, fmt.Errorf("导入列表中 feeder 名称重复: %s", nm)
+		}
+		if nm != "" {
+			seenInBatch[nm] = true
+		}
+		old, existed := prevByName[nm]
+		clean, err := validateAndNormalizeFeeder(item, old.APIKey, false)
+		if err != nil {
+			return Config{}, 0, 0, err
+		}
+		if !replace && existed {
+			if len(clean.UIDs) == 0 && len(old.UIDs) > 0 {
+				clean.UIDs = append([]string(nil), old.UIDs...)
+			}
+			if len(clean.UIDPrefixes) == 0 && len(old.UIDPrefixes) > 0 {
+				clean.UIDPrefixes = append([]string(nil), old.UIDPrefixes...)
+			}
+			next[idxByName[clean.Name]] = clean
+			updated++
+		} else if replace && existed {
+			next = append(next, clean)
+			idxByName[clean.Name] = len(next) - 1
+			updated++
+		} else {
+			next = append(next, clean)
+			idxByName[clean.Name] = len(next) - 1
+			added++
+		}
+	}
+
+	m.cfg.DeviceTokenFeeders = next
+	defaultValid := false
+	if m.cfg.DefaultFeeder != "" {
+		if _, ok := idxByName[m.cfg.DefaultFeeder]; ok {
+			defaultValid = true
+		}
+	}
+	if !defaultValid {
+		m.cfg.DefaultFeeder = ""
+		for _, f := range m.cfg.DeviceTokenFeeders {
+			if f.Enabled == nil || *f.Enabled {
+				m.cfg.DefaultFeeder = f.Name
+				break
+			}
+		}
+	}
+	if err := m.saveLocked(); err != nil {
+		m.cfg = prev
+		m.cfg.DeviceTokenFeeders = prevFeeders
+		return Config{}, 0, 0, err
+	}
+	cp := m.cfg
+	cp.APIKeys = append([]APIKey(nil), m.cfg.APIKeys...)
+	cp.ProxySlots = append([]ProxySlot(nil), m.cfg.ProxySlots...)
+	cp.DeviceTokenFeeders = cloneFeeders(m.cfg.DeviceTokenFeeders)
+	return cp, added, updated, nil
+}
+
+// AutoBindAccountFeeders binds imported accounts to matching feeders by channel name
+// without overwriting any account that is already bound to a feeder.
+func (m *Manager) AutoBindAccountFeeders(channelByUID map[string]string) (Config, int, error) {
+	cfg, _, bound, err := m.AutoBindAccountFeedersWithSpecs(channelByUID, nil)
+	return cfg, bound, err
+}
+
+// AutoBindAccountFeedersWithSpecs ensures any declared feeder specs missing locally are
+// created first (preserving existing apiKeys when omitted), then binds imported accounts
+// to their declared turingChannel feeder without overwriting already-bound accounts.
+func (m *Manager) AutoBindAccountFeedersWithSpecs(channelByUID map[string]string, feederSpecs map[string]DeviceTokenFeeder) (Config, int, int, error) {
+	if len(channelByUID) == 0 && len(feederSpecs) == 0 {
+		return m.Snapshot(), 0, 0, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	prev := m.cfg
+	prevFeeders := cloneFeeders(m.cfg.DeviceTokenFeeders)
+
+	alreadyBound := map[string]bool{}
+	idxByName := make(map[string]int, len(m.cfg.DeviceTokenFeeders))
+	for i, f := range m.cfg.DeviceTokenFeeders {
+		idxByName[f.Name] = i
+		for _, u := range f.UIDs {
+			u = strings.TrimSpace(u)
+			if u != "" {
+				alreadyBound[u] = true
+			}
+		}
+	}
+
+	created := 0
+	updatedKeys := 0
+	specNames := make([]string, 0, len(feederSpecs))
+	for n := range feederSpecs {
+		specNames = append(specNames, n)
+	}
+	sort.Strings(specNames)
+	for _, rawName := range specNames {
+		spec := feederSpecs[rawName]
+		name := strings.TrimSpace(spec.Name)
+		if name == "" {
+			name = strings.TrimSpace(rawName)
+		}
+		url := strings.TrimSpace(spec.URL)
+		if name == "" || url == "" {
+			continue
+		}
+		if idx, exists := idxByName[name]; exists {
+			if m.cfg.DeviceTokenFeeders[idx].APIKey == "" && strings.TrimSpace(spec.APIKey) != "" {
+				m.cfg.DeviceTokenFeeders[idx].APIKey = strings.TrimSpace(spec.APIKey)
+				updatedKeys++
+			}
+			continue
+		}
+		enabled := true
+		if spec.Enabled != nil {
+			enabled = *spec.Enabled
+		}
+		m.cfg.DeviceTokenFeeders = append(m.cfg.DeviceTokenFeeders, DeviceTokenFeeder{
+			Name:    name,
+			URL:     url,
+			APIKey:  strings.TrimSpace(spec.APIKey),
+			Enabled: &enabled,
+		})
+		idxByName[name] = len(m.cfg.DeviceTokenFeeders) - 1
+		created++
+	}
+
+	uids := make([]string, 0, len(channelByUID))
+	for u := range channelByUID {
+		uids = append(uids, u)
+	}
+	sort.Strings(uids)
+
+	bound := 0
+	for _, uid := range uids {
+		u := strings.TrimSpace(uid)
+		ch := strings.TrimSpace(channelByUID[uid])
+		if u == "" || ch == "" || alreadyBound[u] {
+			continue
+		}
+		idx, ok := idxByName[ch]
+		if !ok {
+			continue
+		}
+		m.cfg.DeviceTokenFeeders[idx].UIDs = append(m.cfg.DeviceTokenFeeders[idx].UIDs, u)
+		alreadyBound[u] = true
+		bound++
+	}
+	if created > 0 || updatedKeys > 0 || bound > 0 {
+		if err := m.saveLocked(); err != nil {
+			m.cfg = prev
+			m.cfg.DeviceTokenFeeders = prevFeeders
+			return Config{}, 0, 0, err
+		}
+	}
+	cp := m.cfg
+	cp.APIKeys = append([]APIKey(nil), m.cfg.APIKeys...)
+	cp.ProxySlots = append([]ProxySlot(nil), m.cfg.ProxySlots...)
+	cp.DeviceTokenFeeders = cloneFeeders(m.cfg.DeviceTokenFeeders)
+	return cp, created, bound, nil
 }

@@ -271,10 +271,10 @@ func TestDeviceTokenHTTPFeederUpdatedAtAndExpiry(t *testing.T) {
 		t.Fatalf("expected error surfaced during transient outage, got %+v", st.Feeders)
 	}
 
-	// Failure past 240s post-issuance: drops expired token immediately.
+	// Failure past 240s post-issuance: drops expired token immediately and stays pinned.
 	cur = cur.Add(70 * time.Second) // age = 270s
 	tok, src = pool.ResolveDeviceToken(&Account{UID: "u-1", Realm: "cn"})
-	if tok != "" || src != "none" {
+	if tok != "" || src != "feeder_unavailable:sealos-1" {
 		t.Fatalf("expected expired token dropped past 240s, got (%q,%q)", tok, src)
 	}
 
@@ -284,5 +284,76 @@ func TestDeviceTokenHTTPFeederUpdatedAtAndExpiry(t *testing.T) {
 	ts := pool.TestFeeder(feeders[0])
 	if ts.Ready || !strings.Contains(ts.Error, "过期") {
 		t.Fatalf("expected stale remote updatedAt rejected, got %+v", ts)
+	}
+}
+
+func TestDeviceTokenDirectAccountLinkSendsUIDCachesPerUIDAndMapsErrors(t *testing.T) {
+	var hits atomic.Int64
+	var lastUID atomic.Value
+	var lastFresh atomic.Value
+	var mode atomic.Int32 // 0=ok, 1=403, 2=429
+	cur := time.Unix(1800000000, 0)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := hits.Add(1)
+		lastUID.Store(r.URL.Query().Get("uid"))
+		lastFresh.Store(r.URL.Query().Get("fresh"))
+		switch mode.Load() {
+		case 1:
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		case 2:
+			http.Error(w, "too many", http.StatusTooManyRequests)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"ok":true,"token":"v3:direct-%d-xyz","updatedAt":%d}`, n, cur.Unix())
+	}))
+	defer srv.Close()
+
+	pool, cfg, _ := newFeederPool(t)
+	pool.ensureDeviceTokenCache().now = func() time.Time { return cur }
+	feeders := []config.DeviceTokenFeeder{
+		{Name: "sh1-u1", URL: srv.URL + "/api/dt/secret_link_token_123456", UIDs: []string{"uid-1"}},
+	}
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{DeviceTokenFeeders: &feeders}); err != nil {
+		t.Fatalf("update settings: %v", err)
+	}
+
+	tok1, src1 := pool.ResolveDeviceToken(&Account{UID: "uid-1", Realm: "cn"})
+	if tok1 != "v3:direct-1-xyz" || src1 != "feeder:sh1-u1" {
+		t.Fatalf("call 1 got (%q,%q)", tok1, src1)
+	}
+	if gotUID, _ := lastUID.Load().(string); gotUID != "uid-1" {
+		t.Fatalf("expected uid=uid-1 query sent, got %q", gotUID)
+	}
+	if gotFresh, _ := lastFresh.Load().(string); gotFresh != "" {
+		t.Fatalf("direct /api/dt/ link should not append fresh=1, got %q", gotFresh)
+	}
+
+	// Within 60s, same UID reuses its own cached token to avoid hitting 2/min rate limit
+	cur = cur.Add(30 * time.Second)
+	tokCached, _ := pool.ResolveDeviceToken(&Account{UID: "uid-1", Realm: "cn"})
+	if tokCached != "v3:direct-1-xyz" || hits.Load() != 1 {
+		t.Fatalf("expected same-UID cache reuse within 60s, got tok=%q hits=%d", tokCached, hits.Load())
+	}
+
+	// After 61s, fetches a fresh token
+	cur = cur.Add(31 * time.Second)
+	tok2, _ := pool.ResolveDeviceToken(&Account{UID: "uid-1", Realm: "cn"})
+	if tok2 != "v3:direct-2-xyz" || hits.Load() != 2 {
+		t.Fatalf("expected refresh after 60s on /api/dt/ link, got tok2=%q hits=%d", tok2, hits.Load())
+	}
+
+	// 403 and 429 produce clear error messages
+	mode.Store(1)
+	ts403 := pool.TestFeeder(feeders[0])
+	if !strings.Contains(ts403.Error, "403") || !strings.Contains(ts403.Error, "UID") {
+		t.Fatalf("expected 403 error detail, got %q", ts403.Error)
+	}
+	mode.Store(2)
+	ts429 := pool.TestFeeder(feeders[0])
+	if !strings.Contains(ts429.Error, "429") || !strings.Contains(ts429.Error, "频率") {
+		t.Fatalf("expected 429 error detail, got %q", ts429.Error)
 	}
 }

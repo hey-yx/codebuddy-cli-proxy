@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,14 +20,14 @@ import (
 const (
 	DeviceTokenCacheTTL          = 5 * time.Second
 	DeviceTokenHTTPCacheTTL      = 60 * time.Second
-	DeviceTokenHTTPTimeout       = 5 * time.Second
+	DeviceTokenHTTPTimeout       = 20 * time.Second
 	DeviceTokenMaxBytes          = 131072
 	DeviceTokenFileReadLimit     = DeviceTokenMaxBytes + 64
 	DeviceTokenMaxPushedAccounts = 2048
-	DeviceTokenMaxTTLSeconds     = 86400
-	DeviceTokenDefaultTTLSeconds = 240
-	DeviceTokenStaleSeconds      = 240 // 3m refresh interval + 60s grace window
-	deviceTokenStateFilename     = ".ccp-device-tokens.state"
+	DeviceTokenMaxTTLSeconds      = 86400
+	DeviceTokenDefaultTTLSeconds  = 240
+	DeviceTokenStaleSeconds       = 240 // 3m refresh interval + 60s grace window
+	deviceTokenStateFilename      = ".ccp-device-tokens.state"
 )
 
 // ErrMissingDeviceToken is returned when a CN account has no fresh Turing X-Device-Token.
@@ -61,18 +62,18 @@ type DeviceTokenStatus struct {
 
 // FeederTokenStatus holds redacted per-feeder diagnostics for admin display.
 type FeederTokenStatus struct {
-	Name        string   `json:"name"`
-	Mode        string   `json:"mode"` // "http" | "file"
-	URL         string   `json:"url,omitempty"`
-	HasAPIKey   bool     `json:"hasApiKey"`
-	Path        string   `json:"path,omitempty"`
-	Enabled     bool     `json:"enabled"`
-	Ready       bool     `json:"ready"`
-	Stale       bool     `json:"stale"`
-	Length      int      `json:"length"`
-	Masked      string   `json:"masked,omitempty"`
-	LatencyMs   int64    `json:"latencyMs,omitempty"`
-	UpdatedAt   int64    `json:"updatedAt,omitempty"`
+	Name             string   `json:"name"`
+	Mode             string   `json:"mode"` // "http" | "file"
+	URL              string   `json:"url,omitempty"`
+	HasAPIKey        bool     `json:"hasApiKey"`
+	Path             string   `json:"path,omitempty"`
+	Enabled          bool     `json:"enabled"`
+	Ready            bool     `json:"ready"`
+	Stale            bool     `json:"stale"`
+	Length           int      `json:"length"`
+	Masked           string   `json:"masked,omitempty"`
+	LatencyMs        int64    `json:"latencyMs,omitempty"`
+	UpdatedAt        int64    `json:"updatedAt,omitempty"`
 	UIDs        []string `json:"uids,omitempty"`
 	UIDPrefixes []string `json:"uidPrefixes,omitempty"`
 	Error       string   `json:"error,omitempty"`
@@ -187,14 +188,65 @@ func (c *deviceTokenCache) invalidateFiles() {
 	c.mu.Unlock()
 }
 
-func feederHTTPCacheKey(rawURL, apiKey string) string {
-	return strings.TrimSpace(rawURL) + "\x00" + strings.TrimSpace(apiKey)
+func feederHTTPCacheKey(rawURL, apiKey string, uid string) string {
+	return strings.TrimSpace(rawURL) + "\x00" + strings.TrimSpace(apiKey) + "\x00" + strings.TrimSpace(uid)
 }
 
-func fetchFeederHTTP(rawURL, apiKey string) (token string, updatedAt int64, latencyMs int64, err error) {
+func feederFreshMode() bool {
+	for _, name := range []string{"CCP_FEEDER_FRESH", "CCP_FEEDER_NO_CACHE"} {
+		v := strings.ToLower(strings.TrimSpace(os.Getenv(name)))
+		if v == "1" || v == "true" || v == "yes" || v == "on" {
+			return true
+		}
+	}
+	return false
+}
+
+func withFreshQuery(rawURL string) string {
+	u := strings.TrimSpace(rawURL)
+	if u == "" || strings.Contains(u, "fresh=") {
+		return u
+	}
+	if strings.Contains(u, "?") {
+		return u + "&fresh=1"
+	}
+	return u + "?fresh=1"
+}
+
+func isAccountDirectLinkURL(rawURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return strings.Contains(rawURL, "/api/dt/")
+	}
+	return strings.Contains(u.Path, "/api/dt/")
+}
+
+func withUIDQuery(rawURL, uid string) string {
+	u := strings.TrimSpace(rawURL)
+	cleanUID := strings.TrimSpace(uid)
+	if u == "" || cleanUID == "" {
+		return u
+	}
+	if strings.Contains(u, "uid=") {
+		return u
+	}
+	sep := "?"
+	if strings.Contains(u, "?") {
+		sep = "&"
+	}
+	return u + sep + "uid=" + url.QueryEscape(cleanUID)
+}
+
+func fetchFeederHTTP(rawURL, apiKey, uid string) (token string, updatedAt int64, latencyMs int64, err error) {
 	u := strings.TrimSpace(rawURL)
 	if u == "" {
 		return "", 0, 0, errors.New("HTTP 地址为空")
+	}
+	directLink := isAccountDirectLinkURL(u)
+	if directLink && strings.TrimSpace(uid) != "" {
+		u = withUIDQuery(u, uid)
+	} else if !directLink && feederFreshMode() {
+		u = withFreshQuery(u)
 	}
 	client := &http.Client{Timeout: DeviceTokenHTTPTimeout}
 	req, err := http.NewRequest(http.MethodGet, u, nil)
@@ -214,8 +266,11 @@ func fetchFeederHTTP(rawURL, apiKey string) (token string, updatedAt int64, late
 		return "", 0, latencyMs, fmt.Errorf("请求失败: %v", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return "", 0, latencyMs, errors.New("HTTP 429（取票频率超限，请稍后重试）")
+	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return "", 0, latencyMs, fmt.Errorf("HTTP %d（鉴权失败，请检查取票密钥）", resp.StatusCode)
+		return "", 0, latencyMs, fmt.Errorf("HTTP %d（鉴权失败、链接已停用或 UID 不匹配）", resp.StatusCode)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", 0, latencyMs, fmt.Errorf("HTTP %d", resp.StatusCode)
@@ -279,8 +334,21 @@ func fetchFeederHTTP(rawURL, apiKey string) (token string, updatedAt int64, late
 }
 
 func (c *deviceTokenCache) loadFeeder(f config.DeviceTokenFeeder, force bool, cacheOnly bool) fileCacheEntry {
+	return c.loadFeederForUID(f, "", force, cacheOnly)
+}
+
+func (c *deviceTokenCache) loadFeederForUID(f config.DeviceTokenFeeder, uid string, force bool, cacheOnly bool) fileCacheEntry {
 	if strings.TrimSpace(f.URL) != "" {
-		key := feederHTTPCacheKey(f.URL, f.APIKey)
+		directLink := isAccountDirectLinkURL(f.URL)
+		freshMode := feederFreshMode()
+		statusKey := feederHTTPCacheKey(f.URL, f.APIKey, "")
+		key := statusKey
+		if (freshMode || directLink) && strings.TrimSpace(uid) != "" {
+			key = feederHTTPCacheKey(f.URL, f.APIKey, uid)
+		}
+		if freshMode && !cacheOnly {
+			force = true
+		}
 		now := c.clock()
 		nowUnix := now.Unix()
 		c.mu.Lock()
@@ -312,7 +380,7 @@ func (c *deviceTokenCache) loadFeeder(f config.DeviceTokenFeeder, force bool, ca
 			}
 			return fileCacheEntry{loadErr: "待测试 / 尚未拉取"}
 		}
-		tok, updatedAt, lat, err := fetchFeederHTTP(f.URL, f.APIKey)
+		tok, updatedAt, lat, err := fetchFeederHTTP(f.URL, f.APIKey, uid)
 		entry := fileCacheEntry{
 			readAt:    now,
 			latencyMs: lat,
@@ -337,6 +405,9 @@ func (c *deviceTokenCache) loadFeeder(f config.DeviceTokenFeeder, force bool, ca
 		}
 		c.mu.Lock()
 		c.httpEntries[key] = entry
+		if key != statusKey {
+			c.httpEntries[statusKey] = entry
+		}
 		c.mu.Unlock()
 		return entry
 	}
@@ -628,8 +699,9 @@ func feederEnabled(f config.DeviceTokenFeeder) bool {
 }
 
 // resolveExplicitFeederToken matches exact UIDs across all enabled feeders first,
-// then longest matching UID prefix. If an explicit match's file is unavailable,
-// it falls back to defaultFeeder (avoiding global push contamination).
+// then longest matching UID prefix. Strictly keeps an account pinned to its bound
+// feeder: if that feeder is unavailable, returns an empty token instead of drifting
+// to defaultFeeder or another host (which risks 12153 session revocation).
 func (c *deviceTokenCache) resolveExplicitFeederToken(cfg config.Config, uid string) (string, string, bool) {
 	cleanUID := strings.TrimSpace(uid)
 	if len(cfg.DeviceTokenFeeders) == 0 || cleanUID == "" {
@@ -669,11 +741,11 @@ func (c *deviceTokenCache) resolveExplicitFeederToken(cfg config.Config, uid str
 	if matched == nil {
 		return "", "", false
 	}
-	fe := c.loadFeeder(*matched, false, false)
+	fe := c.loadFeederForUID(*matched, cleanUID, false, false)
 	if fe.token != "" {
 		return fe.token, "feeder:" + matched.Name, true
 	}
-	return c.resolveDefaultFeederToken(cfg)
+	return "", "feeder_unavailable:" + matched.Name, true
 }
 
 // resolveDefaultFeederToken reads the configured defaultFeeder ("" -> "default").
