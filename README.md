@@ -1,5 +1,7 @@
 # codebuddy-cli-proxy
 
+**简体中文** | [English](README.en.md) | [Русский](README.ru.md)
+
 零第三方依赖、纯 Go 单二进制的 **CodeBuddy CLI `2.192.0` 纯净反代网关**，内置轻量 Web 控制台（支持账号额度进度条、组件化自定义下拉框与亮/暗双色主题）。
 
 ## 界面预览
