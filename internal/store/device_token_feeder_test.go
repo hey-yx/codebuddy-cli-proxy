@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -331,18 +332,18 @@ func TestDeviceTokenDirectAccountLinkSendsUIDCachesPerUIDAndMapsErrors(t *testin
 		t.Fatalf("direct /api/dt/ link should not append fresh=1, got %q", gotFresh)
 	}
 
-	// Within 60s, same UID reuses its own cached token to avoid hitting 2/min rate limit
-	cur = cur.Add(30 * time.Second)
+	// Within 180s, same UID reuses its own cached token to avoid hammering upstream feeders
+	cur = cur.Add(90 * time.Second)
 	tokCached, _ := pool.ResolveDeviceToken(&Account{UID: "uid-1", Realm: "cn"})
 	if tokCached != "v3:direct-1-xyz" || hits.Load() != 1 {
-		t.Fatalf("expected same-UID cache reuse within 60s, got tok=%q hits=%d", tokCached, hits.Load())
+		t.Fatalf("expected same-UID cache reuse within 180s, got tok=%q hits=%d", tokCached, hits.Load())
 	}
 
-	// After 61s, fetches a fresh token
-	cur = cur.Add(31 * time.Second)
+	// After 181s, fetches a fresh token
+	cur = cur.Add(91 * time.Second)
 	tok2, _ := pool.ResolveDeviceToken(&Account{UID: "uid-1", Realm: "cn"})
 	if tok2 != "v3:direct-2-xyz" || hits.Load() != 2 {
-		t.Fatalf("expected refresh after 60s on /api/dt/ link, got tok2=%q hits=%d", tok2, hits.Load())
+		t.Fatalf("expected refresh after 180s on /api/dt/ link, got tok2=%q hits=%d", tok2, hits.Load())
 	}
 
 	// 403 and 429 produce clear error messages
@@ -355,5 +356,36 @@ func TestDeviceTokenDirectAccountLinkSendsUIDCachesPerUIDAndMapsErrors(t *testin
 	ts429 := pool.TestFeeder(feeders[0])
 	if !strings.Contains(ts429.Error, "429") || !strings.Contains(ts429.Error, "频率") {
 		t.Fatalf("expected 429 error detail, got %q", ts429.Error)
+	}
+}
+
+func TestFeederContextCancelAbortsImmediately(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(5 * time.Second):
+			_, _ = w.Write([]byte(`{"ok":true,"token":"v3:slow-token"}`))
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+
+	pool, cfg, _ := newFeederPool(t)
+	feeders := []config.DeviceTokenFeeder{
+		{Name: "slow-fc", URL: srv.URL + "/token/sz1", UIDs: []string{"uid-slow"}},
+	}
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{DeviceTokenFeeders: &feeders}); err != nil {
+		t.Fatalf("update settings: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	tok, src, _ := pool.ResolveDeviceTokenWithPlatformContext(ctx, &Account{UID: "uid-slow", Realm: "cn"})
+	elapsed := time.Since(start)
+	if tok != "" || src != "feeder_unavailable:slow-fc" {
+		t.Fatalf("expected canceled empty result, got tok=%q src=%q", tok, src)
+	}
+	if elapsed > time.Second {
+		t.Fatalf("expected prompt cancellation, took %v", elapsed)
 	}
 }

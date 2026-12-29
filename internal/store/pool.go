@@ -1431,7 +1431,7 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 	}
 
 	cfg := p.cfg.Snapshot()
-	devTok, _, devPlat := p.ResolveDeviceTokenWithPlatform(a)
+	devTok, _, devPlat := p.ResolveDeviceTokenWithPlatformContext(ctx, a)
 	if devTok == "" && strings.ToLower(strings.TrimSpace(a.Realm)) != "intl" {
 		return nil, ErrMissingDeviceToken
 	}

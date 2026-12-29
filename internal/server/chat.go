@@ -428,7 +428,7 @@ func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverr
 		return nil, msgID, err
 	}
 	url := protocol.UpstreamBase(acc.Realm, cnOverride) + protocol.ChatPath
-	devTok, _, devPlat := s.pool.ResolveDeviceTokenWithPlatform(acc)
+	devTok, _, devPlat := s.pool.ResolveDeviceTokenWithPlatformContext(ctx, acc)
 	if devTok == "" && strings.ToLower(strings.TrimSpace(acc.Realm)) != "intl" {
 		return nil, msgID, store.ErrMissingDeviceToken
 	}

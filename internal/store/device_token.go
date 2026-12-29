@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,8 +20,8 @@ import (
 
 const (
 	DeviceTokenCacheTTL          = 5 * time.Second
-	DeviceTokenHTTPCacheTTL      = 60 * time.Second
-	DeviceTokenHTTPTimeout       = 20 * time.Second
+	DeviceTokenHTTPCacheTTL      = 180 * time.Second
+	DeviceTokenHTTPTimeout       = 45 * time.Second
 	DeviceTokenMaxBytes          = 131072
 	DeviceTokenFileReadLimit     = DeviceTokenMaxBytes + 64
 	DeviceTokenMaxPushedAccounts = 2048
@@ -237,7 +238,7 @@ func withUIDQuery(rawURL, uid string) string {
 	return u + sep + "uid=" + url.QueryEscape(cleanUID)
 }
 
-func fetchFeederHTTP(rawURL, apiKey, uid string) (token string, updatedAt int64, latencyMs int64, err error) {
+func fetchFeederHTTP(ctx context.Context, rawURL, apiKey, uid string) (token string, updatedAt int64, latencyMs int64, err error) {
 	u := strings.TrimSpace(rawURL)
 	if u == "" {
 		return "", 0, 0, errors.New("HTTP 地址为空")
@@ -248,8 +249,13 @@ func fetchFeederHTTP(rawURL, apiKey, uid string) (token string, updatedAt int64,
 	} else if !directLink && feederFreshMode() {
 		u = withFreshQuery(u)
 	}
-	client := &http.Client{Timeout: DeviceTokenHTTPTimeout}
-	req, err := http.NewRequest(http.MethodGet, u, nil)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, DeviceTokenHTTPTimeout)
+	defer cancel()
+	client := &http.Client{}
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, u, nil)
 	if err != nil {
 		return "", 0, 0, fmt.Errorf("构造请求失败: %w", err)
 	}
@@ -334,10 +340,10 @@ func fetchFeederHTTP(rawURL, apiKey, uid string) (token string, updatedAt int64,
 }
 
 func (c *deviceTokenCache) loadFeeder(f config.DeviceTokenFeeder, force bool, cacheOnly bool) fileCacheEntry {
-	return c.loadFeederForUID(f, "", force, cacheOnly)
+	return c.loadFeederForUID(context.Background(), f, "", force, cacheOnly)
 }
 
-func (c *deviceTokenCache) loadFeederForUID(f config.DeviceTokenFeeder, uid string, force bool, cacheOnly bool) fileCacheEntry {
+func (c *deviceTokenCache) loadFeederForUID(ctx context.Context, f config.DeviceTokenFeeder, uid string, force bool, cacheOnly bool) fileCacheEntry {
 	if strings.TrimSpace(f.URL) != "" {
 		directLink := isAccountDirectLinkURL(f.URL)
 		freshMode := feederFreshMode()
@@ -380,7 +386,7 @@ func (c *deviceTokenCache) loadFeederForUID(f config.DeviceTokenFeeder, uid stri
 			}
 			return fileCacheEntry{loadErr: "待测试 / 尚未拉取"}
 		}
-		tok, updatedAt, lat, err := fetchFeederHTTP(f.URL, f.APIKey, uid)
+		tok, updatedAt, lat, err := fetchFeederHTTP(ctx, f.URL, f.APIKey, uid)
 		entry := fileCacheEntry{
 			readAt:    now,
 			latencyMs: lat,
@@ -607,6 +613,12 @@ func (p *Pool) ResolveDeviceToken(a *Account) (string, string) {
 //
 // Realm gate: enabled for CN by default; shared layers disabled for Intl unless deviceTokenIntl is true.
 func (p *Pool) ResolveDeviceTokenWithPlatform(a *Account) (token string, source string, platform string) {
+	return p.ResolveDeviceTokenWithPlatformContext(context.Background(), a)
+}
+
+// ResolveDeviceTokenWithPlatformContext resolves the effective X-Device-Token
+// and issuing platform while respecting ctx cancellation for HTTP feeder calls.
+func (p *Pool) ResolveDeviceTokenWithPlatformContext(ctx context.Context, a *Account) (token string, source string, platform string) {
 	if a == nil {
 		return "", "none", ""
 	}
@@ -643,7 +655,7 @@ func (p *Pool) ResolveDeviceTokenWithPlatform(a *Account) (token string, source 
 		cache.mu.Unlock()
 
 		// 2a. Explicit feeder assignment (uids / longest uidPrefixes) beats single-file fallback.
-		if tok, src, ok := cache.resolveExplicitFeederToken(cfg, uid); ok {
+		if tok, src, ok := cache.resolveExplicitFeederToken(ctx, cfg, uid); ok {
 			return tok, src, "windows"
 		}
 
@@ -666,7 +678,7 @@ func (p *Pool) ResolveDeviceTokenWithPlatform(a *Account) (token string, source 
 		}
 
 		// 2c. Default feeder fallback (defaultFeeder or name "default")
-		if tok, src, ok := cache.resolveDefaultFeederToken(cfg); ok {
+		if tok, src, ok := cache.resolveDefaultFeederToken(ctx, cfg); ok {
 			return tok, src, "windows"
 		}
 
@@ -702,7 +714,7 @@ func feederEnabled(f config.DeviceTokenFeeder) bool {
 // then longest matching UID prefix. Strictly keeps an account pinned to its bound
 // feeder: if that feeder is unavailable, returns an empty token instead of drifting
 // to defaultFeeder or another host (which risks 12153 session revocation).
-func (c *deviceTokenCache) resolveExplicitFeederToken(cfg config.Config, uid string) (string, string, bool) {
+func (c *deviceTokenCache) resolveExplicitFeederToken(ctx context.Context, cfg config.Config, uid string) (string, string, bool) {
 	cleanUID := strings.TrimSpace(uid)
 	if len(cfg.DeviceTokenFeeders) == 0 || cleanUID == "" {
 		return "", "", false
@@ -741,7 +753,7 @@ func (c *deviceTokenCache) resolveExplicitFeederToken(cfg config.Config, uid str
 	if matched == nil {
 		return "", "", false
 	}
-	fe := c.loadFeederForUID(*matched, cleanUID, false, false)
+	fe := c.loadFeederForUID(ctx, *matched, cleanUID, false, false)
 	if fe.token != "" {
 		return fe.token, "feeder:" + matched.Name, true
 	}
@@ -749,7 +761,7 @@ func (c *deviceTokenCache) resolveExplicitFeederToken(cfg config.Config, uid str
 }
 
 // resolveDefaultFeederToken reads the configured defaultFeeder ("" -> "default").
-func (c *deviceTokenCache) resolveDefaultFeederToken(cfg config.Config) (string, string, bool) {
+func (c *deviceTokenCache) resolveDefaultFeederToken(ctx context.Context, cfg config.Config) (string, string, bool) {
 	if len(cfg.DeviceTokenFeeders) == 0 {
 		return "", "", false
 	}
@@ -761,7 +773,7 @@ func (c *deviceTokenCache) resolveDefaultFeederToken(cfg config.Config) (string,
 		if !feederEnabled(f) || f.Name != defaultName {
 			continue
 		}
-		fe := c.loadFeeder(f, false, false)
+		fe := c.loadFeederForUID(ctx, f, "", false, false)
 		if fe.token != "" {
 			return fe.token, "feeder:" + f.Name, true
 		}
