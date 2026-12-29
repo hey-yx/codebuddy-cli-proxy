@@ -9,10 +9,10 @@ A zero-dependency, single-binary pure Go **clean reverse proxy gateway for CodeB
 > The screenshots below were generated using local mock data and contain no real accounts or credentials.
 
 ### Account Queue
-![Account Queue](docs/screenshots/accounts.png)
+![Account Queue](docs/screenshots/accounts.en.png)
 
 ### Live Requests
-![Live Requests](docs/screenshots/requests.png)
+![Live Requests](docs/screenshots/requests.en.png)
 
 ## Key Features
 
