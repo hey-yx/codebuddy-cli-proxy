@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -487,5 +488,61 @@ func TestBatchImportFeedersAndAutoBindAccountChannel(t *testing.T) {
 	}
 	if got := boundByName["sh1-u-excl-2"]; len(got) != 1 || got[0] != "u-excl-2" {
 		t.Fatalf("expected u-excl-2 bound to sh1-u-excl-2, got %v", got)
+	}
+
+	// 6. Importing an account with top-level deviceTokenUrl (no turingFeeder/turingChannel)
+	// auto-creates a dt-<uid8> feeder and binds the account to it.
+	recDTURL := doReq(http.MethodPost, "/api/admin/accounts/import", `[
+		{"uid": "ab429c2b-75cd-41c1-b9e2-b24009278cb8", "realm": "cn", "accessToken": "ck_dturl.abc", "deviceTokenUrl": "https://hub.example/api/dt/tok_direct_123456"}
+	]`)
+	if recDTURL.Code != http.StatusOK {
+		t.Fatalf("import deviceTokenUrl account failed: code=%d body=%s", recDTURL.Code, recDTURL.Body.String())
+	}
+	var dtRes struct {
+		OK                 bool `json:"ok"`
+		AutoCreatedFeeders int  `json:"autoCreatedFeeders"`
+		AutoBoundFeeders   int  `json:"autoBoundFeeders"`
+	}
+	if err := json.Unmarshal(recDTURL.Body.Bytes(), &dtRes); err != nil {
+		t.Fatalf("decode dtRes: %v", err)
+	}
+	if !dtRes.OK || dtRes.AutoCreatedFeeders != 1 || dtRes.AutoBoundFeeders != 1 {
+		t.Fatalf("expected autoCreatedFeeders=1 autoBoundFeeders=1, got %+v", dtRes)
+	}
+	snap = cfg.Snapshot()
+	var foundDT *config.DeviceTokenFeeder
+	for i := range snap.DeviceTokenFeeders {
+		if snap.DeviceTokenFeeders[i].Name == "dt-ab429c2b" {
+			foundDT = &snap.DeviceTokenFeeders[i]
+			break
+		}
+	}
+	if foundDT == nil {
+		t.Fatalf("expected auto-created feeder dt-ab429c2b, got %+v", snap.DeviceTokenFeeders)
+	}
+	if foundDT.URL != "https://hub.example/api/dt/tok_direct_123456" {
+		t.Fatalf("unexpected feeder URL: %q", foundDT.URL)
+	}
+	if len(foundDT.UIDs) != 1 || foundDT.UIDs[0] != "ab429c2b-75cd-41c1-b9e2-b24009278cb8" {
+		t.Fatalf("expected account bound to dt-ab429c2b, got %v", foundDT.UIDs)
+	}
+
+	// 7. Importing a JWT account without top-level nickname falls back to JWT nickname claim.
+	jwtPayload := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"u-jwt-nick","nickname":"测试昵称","iss":"https://www.codebuddy.cn/auth/realms/copilot"}`))
+	recNick := doReq(http.MethodPost, "/api/admin/accounts/import", `[
+		{"accessToken": "eyJhbGciOiJSUzI1NiJ9.`+jwtPayload+`.sig"}
+	]`)
+	if recNick.Code != http.StatusOK {
+		t.Fatalf("import JWT nickname account failed: code=%d body=%s", recNick.Code, recNick.Body.String())
+	}
+	var nickFound string
+	for _, v := range pool.Views() {
+		if v.UID == "u-jwt-nick" {
+			nickFound = v.Nickname
+			break
+		}
+	}
+	if nickFound != "测试昵称" {
+		t.Fatalf("expected JWT nickname fallback '测试昵称', got %q", nickFound)
 	}
 }

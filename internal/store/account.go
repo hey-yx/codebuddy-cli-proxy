@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -115,10 +116,13 @@ type AccountView struct {
 }
 
 type jwtClaims struct {
-	Sub          string          `json:"sub"`
-	Iss          string          `json:"iss"`
-	Exp          json.RawMessage `json:"exp"`
-	EnterpriseID string          `json:"enterprise_id"`
+	Sub               string          `json:"sub"`
+	Iss               string          `json:"iss"`
+	Exp               json.RawMessage `json:"exp"`
+	EnterpriseID      string          `json:"enterprise_id"`
+	Nickname          string          `json:"nickname"`
+	PreferredUsername string          `json:"preferred_username"`
+	Email             string          `json:"email"`
 }
 
 var safeUIDRe = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
@@ -651,10 +655,21 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 			refreshSrc = "plugin"
 		}
 
+		nickname := pickFromLayers(layers, "nickname", "email")
+		if nickname == "" {
+			if s := strings.TrimSpace(claims.Nickname); s != "" {
+				nickname = s
+			} else if s := strings.TrimSpace(claims.Email); s != "" {
+				nickname = s
+			} else if s := strings.TrimSpace(claims.PreferredUsername); s != "" {
+				nickname = s
+			}
+		}
+
 		protocolRev := pickFromLayers(layers, "protocolRev", "protocol_rev")
 		a := &Account{
 			UID:               uid,
-			Nickname:          pickFromLayers(layers, "nickname", "email"),
+			Nickname:          nickname,
 			Realm:             realm,
 			Domain:            domain,
 			AccessToken:       token,
@@ -721,6 +736,34 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 						Name:    fName,
 						URL:     fURL,
 						APIKey:  fKey,
+						Enabled: &enabled,
+					}
+					if a.TuringChannel == "" {
+						a.TuringChannel = fName
+					}
+				}
+			}
+		}
+		if a.TuringFeeder == nil {
+			if dtURL := strings.TrimSpace(pickFromLayers(layers, "deviceTokenUrl", "device_token_url", "turingFeederUrl", "turing_feeder_url")); dtURL != "" {
+				if parsed, err := url.Parse(dtURL); err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != "" && len(dtURL) <= 512 && !strings.ContainsAny(dtURL, "\r\n\x00") {
+					shortUID := a.UID
+					if len(shortUID) > 8 {
+						shortUID = shortUID[:8]
+					}
+					fName := a.TuringChannel
+					if fName == "" {
+						fName = "dt-" + shortUID
+					} else if isAccountDirectLinkURL(dtURL) && !strings.HasSuffix(fName, "-"+shortUID) {
+						fName = fName + "-" + shortUID
+					}
+					if len(fName) > 64 {
+						fName = fName[:64]
+					}
+					enabled := true
+					a.TuringFeeder = &config.DeviceTokenFeeder{
+						Name:    fName,
+						URL:     dtURL,
 						Enabled: &enabled,
 					}
 					if a.TuringChannel == "" {
