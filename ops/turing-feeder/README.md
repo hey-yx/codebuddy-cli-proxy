@@ -1,7 +1,7 @@
 # Turing Feeder（每 3 分钟刷新 `X-Device-Token` · CN CLI `109137`）
 
 `codebuddy-cli-proxy` 镜像本身**不包含**官方闭源 `turing-sdk`、`node.exe` 或 Wine，也不会伪造假 token。
-这个可选 sidecar 容器用于每 **180 秒**调用官方 Windows 版 CodeBuddy CLI `vendor/turing/win32-x64/` 生成真实 `v3:...` 令牌（`channelId=109137`，上限 **128 KiB**），并**原子写入**挂载目录里的 `device-token.txt`（网关进程内 TTL 为 **5 秒**，自动热读）。
+这个可选 sidecar 容器用于每 **300 秒**调用官方 Windows 版 CodeBuddy CLI `vendor/turing/win32-x64/` 生成真实 `v3:...` 令牌（`channelId=109137`，上限 **128 KiB**），并**原子写入**挂载目录里的 `device-token.txt`（网关进程内 TTL 为 **5 秒**，自动热读）。
 
 ## 1. 准备闭源依赖
 

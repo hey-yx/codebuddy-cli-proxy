@@ -302,6 +302,8 @@ func (s *Server) handleCreditsAccount(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "non_cli_confirmation_required", "官方 CLI 2.192.0 不含余额接口，需显式传 confirmNonCLI=true 才允许单号低频查询")
 		return
 	}
+	acc, _ := s.pool.Get(uid)
+	isCLI := acc != nil && acc.IsCLIChannel()
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
 	summary, err := s.pool.FetchCredits(ctx, uid)
@@ -313,11 +315,16 @@ func (s *Server) handleCreditsAccount(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadGateway, "credits_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":       true,
-		"credits":  summary,
-		"accounts": s.pool.Views(),
-	})
+	resp := map[string]any{
+		"ok":           true,
+		"credits":      summary,
+		"isCliChannel": isCLI,
+		"accounts":     s.pool.Views(),
+	}
+	if isCLI {
+		resp["warning"] = "该账号来自 CLI 渠道，官方 CodeBuddy CLI 2.192.0 不包含余额查询接口；手动调用非 CLI 计费接口存在风控/封号风险，已进入 10 分钟单号冷却，平时依赖 402/14018 自动切号即可"
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleTestAccount(w http.ResponseWriter, r *http.Request) {

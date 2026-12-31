@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"codebuddy-cli-proxy/internal/config"
+	"codebuddy-cli-proxy/internal/protocol"
 	"codebuddy-cli-proxy/internal/proxy"
 	"codebuddy-cli-proxy/internal/store"
 )
@@ -172,6 +173,76 @@ func TestHandleCreditsAccountRequiresConfirmation(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "non_cli_confirmation_required") {
 		t.Fatalf("expected non_cli_confirmation_required code, got %s", rec.Body.String())
+	}
+}
+
+func TestHandleCreditsAccountCLIWarning(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != protocol.ResourceSummaryPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":0,"data":{"IsPaidUser":false,"Packages":[{"CycleTotalCapacity":"500","CycleUsedCapacity":"10","CycleRemainCapacity":"490"}]}}`))
+	}))
+	defer upstream.Close()
+
+	srv, _ := newChatTestServer(t, upstream.URL, []*store.Account{
+		{
+			UID:            "cli-acc",
+			Realm:          "cn",
+			AccessToken:    "ck_cli.test",
+			Enabled:        true,
+			ExpiresAt:      time.Now().Unix() + 3600,
+			ClientPlatform: "linux",
+			AuthChannel:    "CLI",
+			ProtocolRev:    "cli-clean-v4",
+		},
+		{
+			UID:            "wb-acc",
+			Realm:          "cn",
+			AccessToken:    "ck_wb.test",
+			Enabled:        true,
+			ExpiresAt:      time.Now().Unix() + 3600,
+			ClientPlatform: "macos",
+			AuthChannel:    "WorkBuddy",
+		},
+	})
+
+	reqCLI := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/cli-acc/credits", strings.NewReader(`{"confirmNonCLI":true}`))
+	reqCLI.SetPathValue("uid", "cli-acc")
+	recCLI := httptest.NewRecorder()
+	srv.handleCreditsAccount(recCLI, reqCLI)
+	if recCLI.Code != http.StatusOK {
+		t.Fatalf("expected 200 for cli-acc, got %d (%s)", recCLI.Code, recCLI.Body.String())
+	}
+	var respCLI map[string]any
+	if err := json.Unmarshal(recCLI.Body.Bytes(), &respCLI); err != nil {
+		t.Fatal(err)
+	}
+	if respCLI["isCliChannel"] != true {
+		t.Fatalf("expected isCliChannel=true, got %v", respCLI["isCliChannel"])
+	}
+	if warn, _ := respCLI["warning"].(string); !strings.Contains(warn, "CLI") {
+		t.Fatalf("expected non-empty CLI warning, got %q", warn)
+	}
+
+	reqWB := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/wb-acc/credits", strings.NewReader(`{"confirmNonCLI":true}`))
+	reqWB.SetPathValue("uid", "wb-acc")
+	recWB := httptest.NewRecorder()
+	srv.handleCreditsAccount(recWB, reqWB)
+	if recWB.Code != http.StatusOK {
+		t.Fatalf("expected 200 for wb-acc, got %d (%s)", recWB.Code, recWB.Body.String())
+	}
+	var respWB map[string]any
+	if err := json.Unmarshal(recWB.Body.Bytes(), &respWB); err != nil {
+		t.Fatal(err)
+	}
+	if respWB["isCliChannel"] != false {
+		t.Fatalf("expected isCliChannel=false, got %v", respWB["isCliChannel"])
+	}
+	if _, hasWarn := respWB["warning"]; hasWarn {
+		t.Fatalf("expected no warning for non-CLI account, got %v", respWB["warning"])
 	}
 }
 
@@ -635,5 +706,97 @@ func TestChatCompletionsQueueFullReturns429WithRetryAfter(t *testing.T) {
 	}
 	if !strings.Contains(rec3.Body.String(), "rate_limit_exceeded") {
 		t.Fatalf("expected rate_limit_exceeded code in body, got %s", rec3.Body.String())
+	}
+}
+
+func TestHandleChat6021QueueFullStopsWithoutCooldown(t *testing.T) {
+	var calls atomic.Int32
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"code":6021,"msg":"queue.full.title"}`))
+	}))
+	defer mock.Close()
+
+	srv, apiKey := newChatTestServer(t, mock.URL, []*store.Account{
+		{UID: "q1", Realm: "cn", AccessToken: "t1", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+		{UID: "q2", Realm: "cn", AccessToken: "t2", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"hi"}],"stream":false}`))
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 on 6021 queue full, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("must not rotate accounts on 6021 queue full, got %d calls", calls.Load())
+	}
+	if !strings.Contains(rec.Body.String(), "upstream_busy") {
+		t.Fatalf("expected upstream_busy error code, got %s", rec.Body.String())
+	}
+	if rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("expected Retry-After header on 6021 response")
+	}
+	for _, v := range srv.pool.Views() {
+		if len(v.ModelCooldowns) != 0 {
+			t.Fatalf("6021 must not cool down account %s: %+v", v.UID, v.ModelCooldowns)
+		}
+	}
+}
+
+func TestHandleChatAll429CooldownReturnsRetryAfterAndRateLimitCode(t *testing.T) {
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "300")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"code":429,"msg":"too many requests"}`))
+	}))
+	defer mock.Close()
+
+	srv, apiKey := newChatTestServer(t, mock.URL, []*store.Account{
+		{UID: "r1", Realm: "cn", AccessToken: "t1", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+		{UID: "r2", Realm: "cn", AccessToken: "t2", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+	})
+	mode := "round_robin"
+	if _, err := srv.cfg.UpdateSettings(config.SettingsPatch{ScheduleMode: &mode}); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"hi"}],"stream":false}`))
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 when all accounts rate-limited, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "rate_limit_exceeded") {
+		t.Fatalf("expected rate_limit_exceeded error code, got %s", rec.Body.String())
+	}
+	if got := rec.Header().Get("Retry-After"); got != "120" {
+		t.Fatalf("expected Retry-After capped at 120s, got %q", got)
+	}
+}
+
+func TestParseRetryAfterSecondsAndHTTPDate(t *testing.T) {
+	if d, ok := parseRetryAfter(""); ok || d != 0 {
+		t.Fatalf("empty should return (0, false), got (%v, %v)", d, ok)
+	}
+	if d, ok := parseRetryAfter("42"); !ok || d != 42*time.Second {
+		t.Fatalf("42 should return (42s, true), got (%v, %v)", d, ok)
+	}
+	if d, ok := parseRetryAfter("9999"); !ok || d != 3600*time.Second {
+		t.Fatalf("9999 should cap at 3600s, got (%v, %v)", d, ok)
+	}
+	future := time.Now().UTC().Add(90 * time.Second).Format(http.TimeFormat)
+	if d, ok := parseRetryAfter(future); !ok || d < 85*time.Second || d > 95*time.Second {
+		t.Fatalf("HTTP date %q should return ~90s, got (%v, %v)", future, d, ok)
+	}
+	past := time.Now().UTC().Add(-10 * time.Second).Format(http.TimeFormat)
+	if d, ok := parseRetryAfter(past); ok || d != 0 {
+		t.Fatalf("past HTTP date should return (0, false), got (%v, %v)", d, ok)
+	}
+	if d, ok := parseRetryAfter("not-a-date"); ok || d != 0 {
+		t.Fatalf("invalid value should return (0, false), got (%v, %v)", d, ok)
 	}
 }

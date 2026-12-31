@@ -320,8 +320,8 @@ func fallbackPlatformStr(a, b string) string {
 	return b
 }
 
-func authUserAgent(prod, ver string) string {
-	return prod + "/" + ver + " CLI/" + ver
+func authUserAgent(_, ver string) string {
+	return "CLI/" + ver
 }
 
 type ChatHeaderParams struct {

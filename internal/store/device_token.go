@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,62 +22,62 @@ import (
 
 const (
 	DeviceTokenCacheTTL          = 5 * time.Second
-	DeviceTokenHTTPCacheTTL      = 180 * time.Second
+	DeviceTokenHTTPCacheTTL      = 300 * time.Second
 	DeviceTokenHTTPErrorCacheTTL = 5 * time.Second
 	DeviceTokenHTTPTimeout       = 45 * time.Second
 	DeviceTokenMaxBytes          = 131072
 	DeviceTokenFileReadLimit     = DeviceTokenMaxBytes + 64
 	DeviceTokenMaxPushedAccounts = 2048
-	DeviceTokenMaxTTLSeconds      = 86400
-	DeviceTokenDefaultTTLSeconds  = 240
-	DeviceTokenStaleSeconds       = 240 // 3m refresh interval + 60s grace window
-	deviceTokenStateFilename      = ".ccp-device-tokens.state"
+	DeviceTokenMaxTTLSeconds     = 86400
+	DeviceTokenDefaultTTLSeconds = 360
+	DeviceTokenStaleSeconds      = 360 // 5m official CLI refresh interval + 60s grace window
+	deviceTokenStateFilename     = ".ccp-device-tokens.state"
 )
 
 // ErrMissingDeviceToken is returned when a CN account has no fresh Turing X-Device-Token.
 // Requests are blocked (fail-closed) rather than sent without a valid token.
-var ErrMissingDeviceToken = errors.New("缺少有效图灵设备票据 (X-Device-Token)，已拒绝发往上游；请在控制台「取票源」配置并确保 240s 内有新鲜票据")
+var ErrMissingDeviceToken = errors.New("缺少有效图灵设备票据 (X-Device-Token)，已拒绝发往上游；请在控制台「取票源」配置并确保 360s 内有新鲜票据")
 
 var safeTokenFileUIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
 // DeviceTokenStatus holds redacted diagnostics for X-Device-Token sources.
 // The raw token never leaves memory or appears in API responses.
 type DeviceTokenStatus struct {
-	Path           string `json:"path"`
-	Intl           bool   `json:"intl"`
-	Configured     bool   `json:"configured"`
-	Loaded         bool   `json:"loaded"`
-	Ready          bool   `json:"ready"`
-	Stale          bool   `json:"stale"`
-	Mode           string `json:"mode"`
-	Source         string `json:"source"`
-	Platform       string `json:"platform,omitempty"`
-	Length         int    `json:"length"`
-	Masked         string `json:"masked,omitempty"`
-	UpdatedAt      int64  `json:"updatedAt,omitempty"`
-	LoadedAt       int64  `json:"loadedAt,omitempty"`
-	ExpiresAt      int64  `json:"expiresAt,omitempty"`
-	PushedAccounts int                  `json:"pushedAccounts"`
-	Feeders        []FeederTokenStatus  `json:"feeders,omitempty"`
-	DefaultFeeder  string               `json:"defaultFeeder,omitempty"`
-	TTLSeconds     int                  `json:"ttlSeconds"`
-	Error          string               `json:"error,omitempty"`
+	Path           string              `json:"path"`
+	Intl           bool                `json:"intl"`
+	Configured     bool                `json:"configured"`
+	Loaded         bool                `json:"loaded"`
+	Ready          bool                `json:"ready"`
+	Stale          bool                `json:"stale"`
+	Mode           string              `json:"mode"`
+	Source         string              `json:"source"`
+	Platform       string              `json:"platform,omitempty"`
+	Length         int                 `json:"length"`
+	Masked         string              `json:"masked,omitempty"`
+	UpdatedAt      int64               `json:"updatedAt,omitempty"`
+	LoadedAt       int64               `json:"loadedAt,omitempty"`
+	ExpiresAt      int64               `json:"expiresAt,omitempty"`
+	PushedAccounts int                 `json:"pushedAccounts"`
+	Feeders        []FeederTokenStatus `json:"feeders,omitempty"`
+	DefaultFeeder  string              `json:"defaultFeeder,omitempty"`
+	TTLSeconds     int                 `json:"ttlSeconds"`
+	Error          string              `json:"error,omitempty"`
 }
 
 // FeederTokenStatus holds redacted per-feeder diagnostics for admin display.
 type FeederTokenStatus struct {
-	Name             string   `json:"name"`
-	Mode             string   `json:"mode"` // "http" | "file"
-	URL              string   `json:"url,omitempty"`
-	HasAPIKey        bool     `json:"hasApiKey"`
-	Path             string   `json:"path,omitempty"`
-	Enabled          bool     `json:"enabled"`
-	Ready            bool     `json:"ready"`
-	Stale            bool     `json:"stale"`
-	Length           int      `json:"length"`
-	Masked           string   `json:"masked,omitempty"`
-	LatencyMs        int64    `json:"latencyMs,omitempty"`
-	UpdatedAt        int64    `json:"updatedAt,omitempty"`
+	Name        string   `json:"name"`
+	Mode        string   `json:"mode"` // "http" | "file"
+	URL         string   `json:"url,omitempty"`
+	HasAPIKey   bool     `json:"hasApiKey"`
+	Path        string   `json:"path,omitempty"`
+	Enabled     bool     `json:"enabled"`
+	Ready       bool     `json:"ready"`
+	Stale       bool     `json:"stale"`
+	Length      int      `json:"length"`
+	Masked      string   `json:"masked,omitempty"`
+	LatencyMs   int64    `json:"latencyMs,omitempty"`
+	UpdatedAt   int64    `json:"updatedAt,omitempty"`
 	UIDs        []string `json:"uids,omitempty"`
 	UIDPrefixes []string `json:"uidPrefixes,omitempty"`
 	Error       string   `json:"error,omitempty"`
@@ -398,7 +400,7 @@ func (c *deviceTokenCache) loadFeederForUID(ctx context.Context, f config.Device
 		}
 		if err != nil {
 			entry.loadErr = err.Error()
-			// Only reuse previous token while its real issuance age stays within 4 minutes.
+			// Only reuse previous token while its real issuance age stays within DeviceTokenStaleSeconds (6 minutes).
 			if cachedFresh {
 				entry.token = cached.token
 				entry.mtime = cached.mtime
@@ -431,6 +433,22 @@ func (c *deviceTokenCache) loadFeederForUID(ctx context.Context, f config.Device
 		return entry
 	}
 	return c.loadPath(f.Path, "", force)
+}
+
+// cachedFeederForUIDs reports the most recent bound-account ticket without
+// issuing a network request. UID-scoped HTTP feeders reject a bare status
+// probe, so refusing to synthesize an empty-UID request avoids false errors.
+func (c *deviceTokenCache) cachedFeederForUIDs(f config.DeviceTokenFeeder) fileCacheEntry {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var latest fileCacheEntry
+	for _, uid := range f.UIDs {
+		entry, ok := c.httpEntries[feederHTTPCacheKey(f.URL, f.APIKey, uid)]
+		if ok && (latest.readAt.IsZero() || entry.readAt.After(latest.readAt)) {
+			latest = entry
+		}
+	}
+	return latest
 }
 
 func (c *deviceTokenCache) loadPath(path string, uid string, force bool) (entry fileCacheEntry) {
@@ -607,6 +625,17 @@ func (p *Pool) ensureDeviceTokenCache() *deviceTokenCache {
 		p.devTok = newDeviceTokenCache(dataDir)
 	}
 	return p.devTok
+}
+
+// DeviceTokenFingerprint returns a redacted diagnostic fingerprint (length + sha256 prefix)
+// so logs can confirm whether a token changed without ever exposing its secret value.
+func DeviceTokenFingerprint(tok string) string {
+	trimmed := strings.TrimSpace(tok)
+	if trimmed == "" {
+		return "none"
+	}
+	sum := sha256.Sum256([]byte(trimmed))
+	return fmt.Sprintf("len=%d sha8=%s", len(trimmed), hex.EncodeToString(sum[:4]))
 }
 
 // ResolveDeviceToken resolves the effective X-Device-Token for an account.
@@ -924,7 +953,12 @@ func (p *Pool) buildDeviceTokenStatus(forceFile bool) DeviceTokenStatus {
 			UIDPrefixes: f.UIDPrefixes,
 		}
 		if en && (strings.TrimSpace(f.URL) != "" || strings.TrimSpace(f.Path) != "") {
-			ffe := cache.loadFeeder(f, forceFile, mode == "http" && !forceFile)
+			var ffe fileCacheEntry
+			if mode == "http" && isAccountDirectLinkURL(f.URL) && len(f.UIDs) > 0 {
+				ffe = cache.cachedFeederForUIDs(f)
+			} else {
+				ffe = cache.loadFeeder(f, forceFile, mode == "http" && !forceFile)
+			}
 			fs.UpdatedAt = ffe.mtime
 			fs.LatencyMs = ffe.latencyMs
 			fs.Error = ffe.loadErr
@@ -1065,7 +1099,12 @@ func (p *Pool) TestFeeder(spec config.DeviceTokenFeeder) FeederTokenStatus {
 	if strings.TrimSpace(spec.URL) != "" {
 		mode = "http"
 	}
-	fe := cache.loadFeeder(spec, true, false)
+	var fe fileCacheEntry
+	if mode == "http" && isAccountDirectLinkURL(spec.URL) && len(spec.UIDs) > 0 {
+		fe = cache.loadFeederForUID(context.Background(), spec, spec.UIDs[0], true, false)
+	} else {
+		fe = cache.loadFeeder(spec, true, false)
+	}
 	nowUnix := cache.clock().Unix()
 	fs := FeederTokenStatus{
 		Name:        spec.Name,

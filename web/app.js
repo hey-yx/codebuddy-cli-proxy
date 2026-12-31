@@ -47,6 +47,7 @@
 
       "nav.aria": "主导航",
       "nav.accounts": "账号队列",
+      "nav.usage": "请求与用量",
       "nav.requests": "实时请求",
       "nav.access": "配置与接入",
       "nav.logout": "退出",
@@ -87,6 +88,8 @@
       "accounts.expiredShort": "已过期",
       "accounts.creditsUpdatedTip": "更新于 {time}",
       "accounts.creditsDetailTip": "已用 {used} / 总额 {size} · 更新于 {time}",
+      "accounts.creditsRemainOnlyTip": "仅含导入剩余积分 {remain}（总额未知）· 更新于 {time}",
+      "accounts.creditsRemainOnlyNoTime": "仅含导入剩余积分 {remain}（总额未知）",
       "accounts.coolUntil": "至 {time}",
       "accounts.emptyNone": "暂无账号，点击「导入账号」粘贴 account-oauth-hub 导出的 JSON。",
       "accounts.emptyFiltered": "没有符合当前筛选条件的账号。",
@@ -282,7 +285,7 @@
       "pref.theme": "外观主题",
       "pref.themeHint": "支持亮色与暗色低对比度配色",
       "pref.logRefresh": "调用日志自动刷新",
-      "pref.logRefreshHint": "仅在「实时请求」页面可见时轮询",
+      "pref.logRefreshHint": "仅在「请求与用量 → 实时请求」标签可见时轮询",
 
       "policy.title": "网关策略",
       "policy.serverTag": "服务端",
@@ -382,6 +385,7 @@
       "drawer.refreshTokenBtn": "刷新 Token",
       "drawer.creditsBtn": "查余额 (非CLI)",
       "drawer.creditsTitle": "官方 CLI 2.192.0 不含此接口，平时遇 402/14018 会自动切号，非必要不建议调用",
+      "drawer.creditsTitleCli": "警告：该账号来自 CLI 渠道，官方 CLI 2.192.0 不含查余额接口，手动调用存在风控/封号风险",
       "drawer.unbanBtn": "解除封禁",
       "drawer.proxySlot": "绑定代理槽",
       "drawer.proxySlotDirect": "直连（不使用代理槽）",
@@ -424,6 +428,8 @@
       "drawer.kvCreditsRemain": "剩余",
       "drawer.kvCreditsUsed": "已用",
       "drawer.kvCreditsSize": "总额",
+      "drawer.creditsTotalUnknownNote": "仅含导入时的剩余积分快照，未提供总额与已用量",
+      "drawer.creditsTotalUnknownShort": "总额未知",
       "drawer.kvCreditsAt": "积分查询时间",
       "drawer.kvBalanceUntil": "耗尽冷却至",
       "drawer.kvCooldowns": "模型冷却",
@@ -431,6 +437,8 @@
       "drawer.kvHasRefresh": "Refresh Token",
       "drawer.kvHasDevice": "Device Token",
       "drawer.kvClient": "客户端版本",
+      "drawer.kvAuthChannel": "授权渠道",
+      "drawer.kvTuringChannel": "图灵渠道",
       "drawer.kvPlatform": "系统 / 架构",
       "drawer.kvDevice": "设备标识",
       "drawer.kvEnterprise": "企业 ID",
@@ -450,6 +458,11 @@
       "drawer.saved": "已保存账号配置",
       "drawer.tokenRefreshed": "Token 刷新成功",
       "drawer.creditsConfirm": "官方 CodeBuddy CLI 2.192.0 不包含余额查询接口；平时聊天遇 402/14018 会自动冷却切号，频繁调用存在风控暴露风险。确认仅对该单号手动查询一次吗？",
+      "drawer.creditsCliWarnTitle": "CLI 渠道账号查余额警告",
+      "drawer.creditsCliBannerTitle": "高风险提示 · 来源：{channel}",
+      "drawer.creditsCliBannerBody": "该账号来自 CLI 渠道，官方 CodeBuddy CLI 2.192.0 客户端不包含积分/余额查询接口；手动刷新积分会请求非 CLI 计费接口，破坏纯 CLI 行为一致性，可能触发上游风控、限流或 Token 吊销/封号。平时对话遇 402/14018 会自动冷却切号，且单号有 10 分钟冷却，非必要不建议刷新。",
+      "drawer.creditsCliConfirm": "确认仍要对该 CLI 渠道账号手动查询一次积分余额吗？",
+      "drawer.creditsCliConfirmBtn": "已知晓风险，继续查询",
       "drawer.creditsResult": "剩余积分 {n}",
       "drawer.probeOk": "测试通过 · {model} · {ms}ms · {reply}",
       "drawer.probeToast": "CLI 对话测试通过",
@@ -571,10 +584,92 @@
       "feeders.enabledToast": "{name} 已启用",
       "feeders.disabledToast": "{name} 已停用",
 
+      "drawer.openUsage": "查看完整统计 →",
       "editProxy.title": "编辑代理槽",
       "editProxy.name": "备注名",
       "editProxy.url": "代理地址（支持 {uid} 粘性占位符）",
       "editProxy.save": "保存修改",
+
+      "usage.title": "用量统计",
+      "usage.desc": "查看账号与模型的 Token 消耗、缓存命中、趋势与响应延迟",
+      "usage.refreshAria": "刷新用量统计",
+      "usage.range30d": "近 30d",
+      "usage.filterAccountAria": "按账号筛选",
+      "usage.filterModelAria": "按模型筛选",
+      "usage.allAccounts": "全部账号",
+      "usage.allModels": "全部模型",
+      "usage.resetFilters": "重置筛选",
+      "usage.statTokens": "总 Token 消耗",
+      "usage.statLatency": "响应耗时 P50",
+      "usage.latencyHint": "P95 {p95}ms · 平均 TTFT {ttft}ms",
+      "usage.latencyHintNoTtft": "P95 {p95}ms · 峰值 {max}ms",
+      "usage.trendTitle": "消耗与性能趋势",
+      "usage.granHour": "按小时 · CST",
+      "usage.granDay": "按自然日 · CST",
+      "usage.metricAria": "图表指标",
+      "usage.metricTokens": "Tokens",
+      "usage.metricRequests": "请求量",
+      "usage.metricLatency": "延迟",
+      "usage.legendInput": "常规输入",
+      "usage.legendCache": "缓存命中",
+      "usage.legendOutput": "输出",
+      "usage.legendOk": "成功请求",
+      "usage.legendErr": "异常请求",
+      "usage.legendCacheRate": "缓存率",
+      "usage.legendP50": "P50",
+      "usage.legendP95": "P95",
+      "usage.legendTtft": "TTFT",
+      "usage.accountRankTitle": "账号消耗排行",
+      "usage.rankByAria": "排行维度",
+      "usage.rankTokens": "Tokens",
+      "usage.rankRequests": "请求",
+      "usage.rankErrors": "异常",
+      "usage.rankShowMore": "展开其余 {n} 个账号",
+      "usage.rankCollapse": "收起列表",
+      "usage.modelDistTitle": "模型分布",
+      "usage.tokenMixTitle": "Token 构成",
+      "usage.healthMixTitle": "状态码与流式占比",
+      "usage.streamShare": "流式 {pct}%",
+      "usage.mixInput": "常规输入",
+      "usage.mixCache": "缓存命中",
+      "usage.mixOutput": "输出",
+      "usage.mixReasoning": "推理思考",
+      "usage.detailTabsAria": "明细维度",
+      "usage.tabAccounts": "按账号明细",
+      "usage.tabModels": "按模型明细",
+      "usage.searchPlaceholder": "搜索账号 / 模型",
+      "usage.sortAria": "排序方式",
+      "usage.sortTokens": "按 Token",
+      "usage.sortRequests": "按请求数",
+      "usage.sortErrors": "按异常数",
+      "usage.sortCache": "按缓存率",
+      "usage.sortLatency": "按 P50 耗时",
+      "usage.colReqSuccess": "请求 / 成功率",
+      "usage.colTokens": "Token 消耗",
+      "usage.colLatencyP": "延迟 (P50 / P95)",
+      "usage.colTtft": "平均首字",
+      "usage.colAction": "操作",
+      "usage.pageTitle": "请求与用量",
+      "usage.pageDesc": "查看调用统计、Token 消耗趋势与近期实时请求日志",
+      "usage.viewTabsAria": "请求与用量视图",
+      "usage.tabOverview": "用量统计",
+      "usage.tabRequests": "实时请求",
+      "usage.actionFilter": "筛选",
+      "usage.actionLogs": "日志",
+      "usage.actionClearFilter": "取消筛选",
+      "usage.emptyChart": "当前筛选条件下暂无趋势数据",
+      "usage.emptyData": "当前时间范围内暂无统计数据",
+      "usage.topModel": "主力 {model}",
+      "usage.ttReqs": "请求 / 异常",
+      "usage.ttCacheRate": "缓存命中率",
+      "usage.ttTotalTok": "总 Tokens",
+      "usage.ttAvg": "平均耗时",
+      "usage.ttLatencyUnit": "ms",
+      "usage.errCount": "{n} 异常",
+      "usage.reqCount": "{n} 次",
+      "usage.retainedHint": "日志池 {n} 条",
+      "usage.statusCode": "HTTP {code}",
+      "usage.activeFilterTag": "已筛选",
     },
 
     en: {
@@ -621,6 +716,7 @@
 
       "nav.aria": "Primary navigation",
       "nav.accounts": "Accounts",
+      "nav.usage": "Usage & Logs",
       "nav.requests": "Requests",
       "nav.access": "Settings",
       "nav.logout": "Logout",
@@ -667,6 +763,8 @@
       "accounts.expiredShort": "Expired",
       "accounts.creditsUpdatedTip": "Updated {time}",
       "accounts.creditsDetailTip": "Used {used} / Total {size} · Updated {time}",
+      "accounts.creditsRemainOnlyTip": "Imported remaining balance only: {remain} (total unknown) · Updated {time}",
+      "accounts.creditsRemainOnlyNoTime": "Imported remaining balance only: {remain} (total unknown)",
       "accounts.coolUntil": "until {time}",
       "accounts.emptyNone": "No accounts yet. Click Import and paste JSON exported from account-oauth-hub.",
       "accounts.emptyFiltered": "No accounts match the current filters.",
@@ -856,7 +954,7 @@
       "pref.theme": "Appearance",
       "pref.themeHint": "Light and dark neutral Zinc themes",
       "pref.logRefresh": "Log Auto-Refresh",
-      "pref.logRefreshHint": "Polls only while Live Requests is visible",
+      "pref.logRefreshHint": "Polls only while Requests & Usage → Live Requests is visible",
 
       "policy.title": "Gateway Policy",
       "policy.serverTag": "Server",
@@ -956,6 +1054,7 @@
       "drawer.refreshTokenBtn": "Refresh Token",
       "drawer.creditsBtn": "Credits (non-CLI)",
       "drawer.creditsTitle": "Official CLI 2.192.0 does not expose this endpoint. Avoid frequent manual calls.",
+      "drawer.creditsTitleCli": "Warning: CLI-channel account. Official CLI 2.192.0 lacks a credits endpoint; manual checks carry risk-control/ban risk.",
       "drawer.unbanBtn": "Clear Ban",
       "drawer.proxySlot": "Assigned Proxy Slot",
       "drawer.proxySlotDirect": "Direct (no proxy slot)",
@@ -998,6 +1097,8 @@
       "drawer.kvCreditsRemain": "Remain",
       "drawer.kvCreditsUsed": "Used",
       "drawer.kvCreditsSize": "Total",
+      "drawer.creditsTotalUnknownNote": "Imported remaining balance snapshot only; total and used credits were not provided.",
+      "drawer.creditsTotalUnknownShort": "total unknown",
       "drawer.kvCreditsAt": "Credits updated",
       "drawer.kvBalanceUntil": "Balance hold until",
       "drawer.kvCooldowns": "Model cooldowns",
@@ -1005,6 +1106,8 @@
       "drawer.kvHasRefresh": "Refresh Token",
       "drawer.kvHasDevice": "Device Token",
       "drawer.kvClient": "Client version",
+      "drawer.kvAuthChannel": "Auth channel",
+      "drawer.kvTuringChannel": "Turing channel",
       "drawer.kvPlatform": "OS / Arch",
       "drawer.kvDevice": "Device ID / Name",
       "drawer.kvEnterprise": "Enterprise ID",
@@ -1024,6 +1127,11 @@
       "drawer.saved": "Account settings saved",
       "drawer.tokenRefreshed": "Token refreshed",
       "drawer.creditsConfirm": "Official CodeBuddy CLI 2.192.0 does not include a credits endpoint. Frequent calls may increase risk. Query this account once?",
+      "drawer.creditsCliWarnTitle": "CLI Channel Credits Check Warning",
+      "drawer.creditsCliBannerTitle": "High Risk · Source: {channel}",
+      "drawer.creditsCliBannerBody": "This account comes from a CLI channel. Official CodeBuddy CLI 2.192.0 does not expose a credits/balance endpoint. Manually refreshing credits calls a non-CLI billing API, breaking pure CLI behavior consistency and risking rate limits, risk-control flags, or token revocation/ban. Normal chat automatically cools down and rotates on 402/14018, with a 10-minute per-account cooldown.",
+      "drawer.creditsCliConfirm": "Proceed with a single manual credits query for this CLI-channel account?",
+      "drawer.creditsCliConfirmBtn": "I understand, query once",
       "drawer.creditsResult": "Remaining credits: {n}",
       "drawer.probeOk": "Passed · {model} · {ms}ms · {reply}",
       "drawer.probeToast": "CLI chat test passed",
@@ -1145,10 +1253,92 @@
       "feeders.enabledToast": "Enabled {name}",
       "feeders.disabledToast": "Disabled {name}",
 
+      "drawer.openUsage": "Full stats →",
       "editProxy.title": "Edit Proxy Slot",
       "editProxy.name": "Label",
       "editProxy.url": "Proxy URL (supports {uid} sticky token)",
       "editProxy.save": "Save Changes",
+
+      "usage.title": "Usage Analytics",
+      "usage.desc": "Inspect token consumption, cache hits, trends, and latency across accounts and models",
+      "usage.refreshAria": "Refresh usage analytics",
+      "usage.range30d": "30d",
+      "usage.filterAccountAria": "Filter by account",
+      "usage.filterModelAria": "Filter by model",
+      "usage.allAccounts": "All accounts",
+      "usage.allModels": "All models",
+      "usage.resetFilters": "Reset filters",
+      "usage.statTokens": "Total Tokens",
+      "usage.statLatency": "P50 Latency",
+      "usage.latencyHint": "P95 {p95}ms · Avg TTFT {ttft}ms",
+      "usage.latencyHintNoTtft": "P95 {p95}ms · Max {max}ms",
+      "usage.trendTitle": "Usage & Performance Trend",
+      "usage.granHour": "Hourly · CST",
+      "usage.granDay": "Daily · CST",
+      "usage.metricAria": "Chart metric",
+      "usage.metricTokens": "Tokens",
+      "usage.metricRequests": "Calls",
+      "usage.metricLatency": "Latency",
+      "usage.legendInput": "Uncached in",
+      "usage.legendCache": "Cache hit",
+      "usage.legendOutput": "Output",
+      "usage.legendOk": "OK calls",
+      "usage.legendErr": "Errors",
+      "usage.legendCacheRate": "Cache %",
+      "usage.legendP50": "P50",
+      "usage.legendP95": "P95",
+      "usage.legendTtft": "TTFT",
+      "usage.accountRankTitle": "Account Ranking",
+      "usage.rankByAria": "Rank by",
+      "usage.rankTokens": "Tokens",
+      "usage.rankRequests": "Calls",
+      "usage.rankErrors": "Errors",
+      "usage.rankShowMore": "Show {n} more accounts",
+      "usage.rankCollapse": "Collapse",
+      "usage.modelDistTitle": "Model Share",
+      "usage.tokenMixTitle": "Token Breakdown",
+      "usage.healthMixTitle": "Status & Stream Share",
+      "usage.streamShare": "Stream {pct}%",
+      "usage.mixInput": "Uncached in",
+      "usage.mixCache": "Cache hit",
+      "usage.mixOutput": "Output",
+      "usage.mixReasoning": "Reasoning",
+      "usage.detailTabsAria": "Breakdown view",
+      "usage.tabAccounts": "By Account",
+      "usage.tabModels": "By Model",
+      "usage.searchPlaceholder": "Search account / model",
+      "usage.sortAria": "Sort by",
+      "usage.sortTokens": "By tokens",
+      "usage.sortRequests": "By calls",
+      "usage.sortErrors": "By errors",
+      "usage.sortCache": "By cache rate",
+      "usage.sortLatency": "By P50 latency",
+      "usage.colReqSuccess": "Calls / OK%",
+      "usage.colTokens": "Tokens",
+      "usage.colLatencyP": "Latency (P50 / P95)",
+      "usage.colTtft": "Avg TTFT",
+      "usage.colAction": "Action",
+      "usage.pageTitle": "Requests & Usage",
+      "usage.pageDesc": "Monitor token usage, cache hit trends, latency, and recent live request logs",
+      "usage.viewTabsAria": "Requests and usage views",
+      "usage.tabOverview": "Usage Analytics",
+      "usage.tabRequests": "Live Requests",
+      "usage.actionFilter": "Filter",
+      "usage.actionLogs": "Logs",
+      "usage.actionClearFilter": "Clear",
+      "usage.emptyChart": "No trend data for current filters",
+      "usage.emptyData": "No usage data in this time range",
+      "usage.topModel": "Top {model}",
+      "usage.ttReqs": "Calls / Errors",
+      "usage.ttCacheRate": "Cache hit rate",
+      "usage.ttTotalTok": "Total tokens",
+      "usage.ttAvg": "Avg latency",
+      "usage.ttLatencyUnit": "ms",
+      "usage.errCount": "{n} err",
+      "usage.reqCount": "{n} calls",
+      "usage.retainedHint": "{n} logs retained",
+      "usage.statusCode": "HTTP {code}",
+      "usage.activeFilterTag": "Filtered",
     },
 
     ru: {
@@ -1195,6 +1385,7 @@
 
       "nav.aria": "Основная навигация",
       "nav.accounts": "Аккаунты",
+      "nav.usage": "Запросы и расход",
       "nav.requests": "Запросы",
       "nav.access": "Настройки",
       "nav.logout": "Выход",
@@ -1241,6 +1432,8 @@
       "accounts.expiredShort": "Истёк",
       "accounts.creditsUpdatedTip": "Обновлено {time}",
       "accounts.creditsDetailTip": "Использ. {used} / Всего {size} · Обновлено {time}",
+      "accounts.creditsRemainOnlyTip": "Только импортированный остаток: {remain} (итог неизвестен) · Обновлено {time}",
+      "accounts.creditsRemainOnlyNoTime": "Только импортированный остаток: {remain} (итог неизвестен)",
       "accounts.coolUntil": "до {time}",
       "accounts.emptyNone": "Аккаунтов пока нет. Нажмите «Импорт» и вставьте JSON из account-oauth-hub.",
       "accounts.emptyFiltered": "Нет аккаунтов по выбранным фильтрам.",
@@ -1430,7 +1623,7 @@
       "pref.theme": "Оформление",
       "pref.themeHint": "Светлая и тёмная нейтральные темы Zinc",
       "pref.logRefresh": "Автообновление логов",
-      "pref.logRefreshHint": "Опрос работает только на открытой вкладке запросов",
+      "pref.logRefreshHint": "Опрос работает только на открытой вкладке «Запросы» в разделе «Запросы и расход»",
 
       "policy.title": "Политика шлюза",
       "policy.serverTag": "Сервер",
@@ -1530,6 +1723,7 @@
       "drawer.refreshTokenBtn": "Обновить токен",
       "drawer.creditsBtn": "Кредиты (не CLI)",
       "drawer.creditsTitle": "Официальный CLI 2.192.0 не содержит этот эндпоинт. Избегайте частых ручных вызовов.",
+      "drawer.creditsTitleCli": "Внимание: аккаунт из канала CLI. Официальный CLI 2.192.0 не имеет запроса баланса — ручной вызов несёт риск блокировки.",
       "drawer.unbanBtn": "Снять блок",
       "drawer.proxySlot": "Назначенный прокси-слот",
       "drawer.proxySlotDirect": "Напрямую (без слота)",
@@ -1572,6 +1766,8 @@
       "drawer.kvCreditsRemain": "Остаток",
       "drawer.kvCreditsUsed": "Использ.",
       "drawer.kvCreditsSize": "Всего",
+      "drawer.creditsTotalUnknownNote": "Только снимок остатка при импорте; общий лимит и расход не указаны.",
+      "drawer.creditsTotalUnknownShort": "итог неизвестен",
       "drawer.kvCreditsAt": "Кредиты обновлены",
       "drawer.kvBalanceUntil": "Пауза баланса до",
       "drawer.kvCooldowns": "Охлаждение моделей",
@@ -1579,6 +1775,8 @@
       "drawer.kvHasRefresh": "Refresh Token",
       "drawer.kvHasDevice": "Device Token",
       "drawer.kvClient": "Версия клиента",
+      "drawer.kvAuthChannel": "Канал авторизации",
+      "drawer.kvTuringChannel": "Канал Turing",
       "drawer.kvPlatform": "ОС / Архит.",
       "drawer.kvDevice": "Device ID / Имя",
       "drawer.kvEnterprise": "Enterprise ID",
@@ -1598,6 +1796,11 @@
       "drawer.saved": "Настройки аккаунта сохранены",
       "drawer.tokenRefreshed": "Токен обновлён",
       "drawer.creditsConfirm": "Официальный CodeBuddy CLI 2.192.0 не включает запрос баланса. Частые вызовы повышают риск. Запросить один раз?",
+      "drawer.creditsCliWarnTitle": "Предупреждение для аккаунта CLI",
+      "drawer.creditsCliBannerTitle": "Высокий риск · Источник: {channel}",
+      "drawer.creditsCliBannerBody": "Этот аккаунт получен через канал CLI. Официальный клиент CodeBuddy CLI 2.192.0 не содержит эндпоинта проверки баланса. Ручной запрос кредитов обращается к не-CLI API биллинга, нарушая чистоту поведения CLI, что может вызвать лимиты, срабатывание риск-контроля или отзыв/бан токена. В обычном чате при 402/14018 выполняется автосмена аккаунта, а на ручной запрос действует пауза 10 мин.",
+      "drawer.creditsCliConfirm": "Всё равно выполнить один ручной запрос баланса для этого аккаунта CLI?",
+      "drawer.creditsCliConfirmBtn": "Понимаю риск, запросить",
       "drawer.creditsResult": "Остаток кредитов: {n}",
       "drawer.probeOk": "Успешно · {model} · {ms}мс · {reply}",
       "drawer.probeToast": "Тест чата CLI пройден",
@@ -1719,10 +1922,92 @@
       "feeders.enabledToast": "{name} включён",
       "feeders.disabledToast": "{name} отключён",
 
+      "drawer.openUsage": "Полная статистика →",
       "editProxy.title": "Изменить прокси-слот",
       "editProxy.name": "Метка",
       "editProxy.url": "URL прокси (поддерживается {uid})",
       "editProxy.save": "Сохранить",
+
+      "usage.title": "Статистика использования",
+      "usage.desc": "Расход токенов, попадания в кэш, тренды и задержки по аккаунтам и моделям",
+      "usage.refreshAria": "Обновить статистику",
+      "usage.range30d": "30д",
+      "usage.filterAccountAria": "Фильтр по аккаунту",
+      "usage.filterModelAria": "Фильтр по модели",
+      "usage.allAccounts": "Все аккаунты",
+      "usage.allModels": "Все модели",
+      "usage.resetFilters": "Сбросить",
+      "usage.statTokens": "Всего токенов",
+      "usage.statLatency": "Задержка P50",
+      "usage.latencyHint": "P95 {p95}мс · Ср. TTFT {ttft}мс",
+      "usage.latencyHintNoTtft": "P95 {p95}мс · Пик {max}мс",
+      "usage.trendTitle": "Тренд расхода и задержек",
+      "usage.granHour": "По часам · CST",
+      "usage.granDay": "По дням · CST",
+      "usage.metricAria": "Метрика графика",
+      "usage.metricTokens": "Токены",
+      "usage.metricRequests": "Вызовы",
+      "usage.metricLatency": "Задержка",
+      "usage.legendInput": "Вход (без кэша)",
+      "usage.legendCache": "Из кэша",
+      "usage.legendOutput": "Выход",
+      "usage.legendOk": "Успешные",
+      "usage.legendErr": "Ошибки",
+      "usage.legendCacheRate": "Кэш %",
+      "usage.legendP50": "P50",
+      "usage.legendP95": "P95",
+      "usage.legendTtft": "TTFT",
+      "usage.accountRankTitle": "Рейтинг аккаунтов",
+      "usage.rankByAria": "Сортировка рейтинга",
+      "usage.rankTokens": "Токены",
+      "usage.rankRequests": "Вызовы",
+      "usage.rankErrors": "Ошибки",
+      "usage.rankShowMore": "Показать ещё {n}",
+      "usage.rankCollapse": "Свернуть",
+      "usage.modelDistTitle": "Доли моделей",
+      "usage.tokenMixTitle": "Состав токенов",
+      "usage.healthMixTitle": "Коды ответов и stream",
+      "usage.streamShare": "Stream {pct}%",
+      "usage.mixInput": "Вход (без кэша)",
+      "usage.mixCache": "Из кэша",
+      "usage.mixOutput": "Выход",
+      "usage.mixReasoning": "Рассуждения",
+      "usage.detailTabsAria": "Детализация",
+      "usage.tabAccounts": "По аккаунтам",
+      "usage.tabModels": "По моделям",
+      "usage.searchPlaceholder": "Поиск аккаунта / модели",
+      "usage.sortAria": "Сортировка",
+      "usage.sortTokens": "По токенам",
+      "usage.sortRequests": "По вызовам",
+      "usage.sortErrors": "По ошибкам",
+      "usage.sortCache": "По кэшу %",
+      "usage.sortLatency": "По P50",
+      "usage.colReqSuccess": "Вызовы / ОК%",
+      "usage.colTokens": "Токены",
+      "usage.colLatencyP": "Задержка (P50 / P95)",
+      "usage.colTtft": "Ср. TTFT",
+      "usage.colAction": "Действие",
+      "usage.pageTitle": "Запросы и расход",
+      "usage.pageDesc": "Статистика расхода токенов, кэш, задержки и журнал последних запросов",
+      "usage.viewTabsAria": "Разделы запросов и расхода",
+      "usage.tabOverview": "Статистика",
+      "usage.tabRequests": "Запросы",
+      "usage.actionFilter": "Фильтр",
+      "usage.actionLogs": "Логи",
+      "usage.actionClearFilter": "Снять",
+      "usage.emptyChart": "Нет данных для графика по выбранным фильтрам",
+      "usage.emptyData": "Нет данных за выбранный период",
+      "usage.topModel": "Осн. {model}",
+      "usage.ttReqs": "Вызовы / Ошибки",
+      "usage.ttCacheRate": "Попадание в кэш",
+      "usage.ttTotalTok": "Всего токенов",
+      "usage.ttAvg": "Ср. задержка",
+      "usage.ttLatencyUnit": "мс",
+      "usage.errCount": "{n} ош.",
+      "usage.reqCount": "{n} выз.",
+      "usage.retainedHint": "В пуле {n} записей",
+      "usage.statusCode": "HTTP {code}",
+      "usage.activeFilterTag": "Фильтр",
     },
   };
 
@@ -1752,9 +2037,21 @@
     lang: detectDefaultLang(),
     view: "accounts",
     accessTab: localStorage.getItem("ccp_access_tab") || "general",
-    reqTab: localStorage.getItem("ccp_req_tab") || "logs",
     statsRange: localStorage.getItem("ccp_stats_range") || "24h",
     stats: null,
+    usageViewTab: localStorage.getItem("ccp_usage_view_tab") === "requests" ? "requests" : "overview",
+    usageRange: localStorage.getItem("ccp_usage_range") || "24h",
+    usageUID: "",
+    usageModel: "",
+    usageMetric: localStorage.getItem("ccp_usage_metric") || "tokens",
+    usageRankBy: "tokens",
+    usageRankExpanded: false,
+    usageDetailTab: localStorage.getItem("ccp_usage_detail_tab") || "accounts",
+    usageDetailSort: "tokens",
+    usageDetailSearch: "",
+    usageStats: null,
+    usageReqSeq: 0,
+    usageInFlight: false,
     accounts: [],
     requests: [],
     requestsTotal: 0,
@@ -2011,6 +2308,7 @@
     renderAccounts();
     renderRequests();
     renderStats();
+    renderUsage();
     renderKeys();
     renderProxies();
     renderModels();
@@ -2141,37 +2439,59 @@
     }
   }
 
-  /* Requests Sub-tabs */
-  function setReqTab(tab) {
-    const valid = ["logs", "models", "accounts", "trend"].includes(tab) ? tab : "logs";
-    state.reqTab = valid;
-    localStorage.setItem("ccp_req_tab", valid);
-    $$(".req-tab").forEach((b) => {
-      const active = b.dataset.reqTab === valid;
+  function setUsageViewTab(tab) {
+    const valid = tab === "requests" ? "requests" : "overview";
+    state.usageViewTab = valid;
+    localStorage.setItem("ccp_usage_view_tab", valid);
+    hideUsageTooltip();
+    $$("[data-usage-view-tab]").forEach((b) => {
+      const active = b.dataset.usageViewTab === valid;
       b.classList.toggle("is-active", active);
       b.setAttribute("aria-selected", active ? "true" : "false");
     });
-    $$(".req-pane").forEach((p) => {
-      p.hidden = p.dataset.reqPane !== valid;
+    $$("[data-usage-view-pane]").forEach((p) => {
+      p.hidden = p.dataset.usageViewPane !== valid;
     });
+    const isReq = valid === "requests";
+    if ($("#usageRetainedHint")) $("#usageRetainedHint").hidden = isReq;
+    if ($("#btnRefreshUsage")) $("#btnRefreshUsage").hidden = isReq;
+    if ($("#reqLastUpdated")) $("#reqLastUpdated").hidden = !isReq;
+    if ($("#btnRefreshLogs")) $("#btnRefreshLogs").hidden = !isReq;
+    if ($("#btnClearLogs")) $("#btnClearLogs").hidden = !isReq;
+    if (state.view === "usage") {
+      if (isReq) {
+        loadRequests({ silent: true });
+        syncLogAutoRefresh();
+      } else {
+        stopLogAutoRefresh();
+        renderUsage();
+        loadUsage({ silent: true });
+      }
+    } else {
+      stopLogAutoRefresh();
+    }
   }
 
   /* Navigation */
   function setView(view) {
-    const valid = ["accounts", "requests", "access"].includes(view) ? view : "accounts";
+    let targetSubTab = null;
+    if (view === "requests") {
+      view = "usage";
+      targetSubTab = "requests";
+    }
+    const valid = ["accounts", "usage", "access"].includes(view) ? view : "accounts";
     state.view = valid;
     location.hash = valid;
     localStorage.setItem("ccp_view", valid);
+    hideUsageTooltip();
     $$(".dock-item[data-view], .dock-menu-item[data-view]").forEach((b) => b.classList.toggle("is-active", b.dataset.view === valid));
     $("#viewAccounts").hidden = valid !== "accounts";
-    $("#viewRequests").hidden = valid !== "requests";
+    $("#viewUsage").hidden = valid !== "usage";
     $("#viewAccess").hidden = valid !== "access";
     setMobileMenu(false);
     requestAnimationFrame(updateDockIndicator);
-    if (valid === "requests") {
-      setReqTab(state.reqTab);
-      loadRequests({ silent: true });
-      syncLogAutoRefresh();
+    if (valid === "usage") {
+      setUsageViewTab(targetSubTab || state.usageViewTab || "overview");
     } else {
       stopLogAutoRefresh();
     }
@@ -2232,13 +2552,14 @@
   function syncLogAutoRefresh() {
     stopLogAutoRefresh();
     const shouldRun =
-      state.view === "requests" &&
+      state.view === "usage" &&
+      state.usageViewTab === "requests" &&
       state.logRefreshSec > 0 &&
       !document.hidden &&
       !$("#appShell").hidden;
     if (shouldRun) {
       state.logTimer = setInterval(() => {
-        if (state.view === "requests" && !document.hidden && !$("#appShell").hidden) {
+        if (state.view === "usage" && state.usageViewTab === "requests" && !document.hidden && !$("#appShell").hidden) {
           loadRequests({ silent: true });
         }
       }, state.logRefreshSec * 1000);
@@ -2358,6 +2679,12 @@
       renderAccounts();
       renderRequests();
       renderStats();
+      if (state.view === "usage") {
+        loadUsage({ silent: true });
+      } else if (!state.usageUID && !state.usageModel && state.usageRange === state.statsRange) {
+        state.usageStats = st;
+        renderUsage();
+      }
       renderProxies();
       renderLogRefreshUI();
     } catch (e) {
@@ -2390,6 +2717,39 @@
       if (!silent) showToast(e.message, true);
     } finally {
       state.logInFlight = false;
+    }
+  }
+
+  function buildUsageURL() {
+    const params = new URLSearchParams();
+    params.set("range", state.usageRange || "24h");
+    if (state.usageUID) params.set("uid", state.usageUID);
+    if (state.usageModel) params.set("model", state.usageModel);
+    return `/api/admin/stats?${params.toString()}`;
+  }
+
+  async function loadUsage({ silent = false } = {}) {
+    const seq = (state.usageReqSeq = (state.usageReqSeq || 0) + 1);
+    state.usageInFlight = true;
+    try {
+      const [st, ac] = await Promise.all([
+        api(buildUsageURL()),
+        state.accounts.length ? Promise.resolve(null) : api("/api/admin/accounts"),
+      ]);
+      if (seq !== state.usageReqSeq) return;
+      state.usageStats = st;
+      if (ac && Array.isArray(ac.accounts)) {
+        state.accounts = ac.accounts;
+      }
+      if (!state.usageUID && !state.usageModel && state.usageRange === state.statsRange) {
+        state.stats = st;
+      }
+      renderUsage();
+    } catch (e) {
+      if (seq !== state.usageReqSeq) return;
+      if (!silent) showToast(e.message, true);
+    } finally {
+      if (seq === state.usageReqSeq) state.usageInFlight = false;
     }
   }
 
@@ -2443,14 +2803,20 @@
     const poolHint = $("#metricCreditsHint");
     let poolRemain = 0;
     let poolSize = 0;
+    let creditedCount = 0;
+    let knownTotalCount = 0;
     state.accounts.forEach((a) => {
       const m = computeCreditsMetrics(a.credits);
-      if (m && m.hasTotal) {
-        poolRemain += m.remain;
-        poolSize += m.size;
+      if (m) {
+        creditedCount += 1;
+        if (m.hasTotal) {
+          knownTotalCount += 1;
+          poolRemain += m.remain;
+          poolSize += m.size;
+        }
       }
     });
-    if (poolBarWrap && poolBarFill && poolSize > 0) {
+    if (poolBarWrap && poolBarFill && poolSize > 0 && knownTotalCount === creditedCount) {
       const poolPct = Math.max(0, Math.min(100, (poolRemain / poolSize) * 100));
       const poolTone = poolPct <= 10 ? "is-danger" : (poolPct <= 30 ? "is-warning" : "");
       poolBarWrap.hidden = false;
@@ -2474,6 +2840,8 @@
     const reqBadge = String(state.requestsRetained || state.requests.length);
     $("#navCountAccounts").textContent = String(ov.accountsTotal ?? 0);
     $("#navCountRequests").textContent = reqBadge;
+    const tcReq = $("#usageTabCountRequests");
+    if (tcReq) tcReq.textContent = reqBadge;
     const ma = $("#mobileCountAccounts");
     const mr = $("#mobileCountRequests");
     if (ma) ma.textContent = String(ov.accountsTotal ?? 0);
@@ -2592,12 +2960,23 @@
       let creditsHTML = "—";
       const cm = computeCreditsMetrics(a.credits);
       if (cm) {
-        if (a.credits.updatedAt) {
-          creditsTip = t("accounts.creditsDetailTip", {
-            used: fmtNum(cm.used),
-            size: fmtNum(cm.size),
-            time: fmtTime(a.credits.updatedAt),
-          });
+        if (cm.hasTotal) {
+          if (a.credits.updatedAt) {
+            creditsTip = t("accounts.creditsDetailTip", {
+              used: fmtNum(cm.used),
+              size: fmtNum(cm.size),
+              time: fmtTime(a.credits.updatedAt),
+            });
+          }
+        } else {
+          creditsTip = a.credits.updatedAt
+            ? t("accounts.creditsRemainOnlyTip", {
+              remain: fmtNum(cm.remain),
+              time: fmtTime(a.credits.updatedAt),
+            })
+            : t("accounts.creditsRemainOnlyNoTime", {
+              remain: fmtNum(cm.remain),
+            });
         }
         const metaParts = [];
         if (cm.hasTotal) metaParts.push(`${Math.round(cm.pct)}%`);
@@ -2679,6 +3058,8 @@
 
     const badge = String(retained);
     $("#navCountRequests").textContent = badge;
+    const tcReq = $("#usageTabCountRequests");
+    if (tcReq) tcReq.textContent = badge;
     const mr = $("#mobileCountRequests");
     if (mr) mr.textContent = badge;
 
@@ -2771,102 +3152,755 @@
   }
 
   function renderStats() {
-    $$("[data-stats-range]").forEach((b) => {
-      b.classList.toggle("is-active", b.dataset.statsRange === state.statsRange);
-    });
     const st = state.stats;
     if (!st) return;
-    const sum = st.summary || {};
-
     const retainedEl = $("#statsRetainedHint");
     if (retainedEl) retainedEl.textContent = t("stats.retainedHint", { n: st.retainedLogs || 0 });
+  }
 
-    $("#statsReqTotal").textContent = fmtNum(sum.requests || 0);
-    $("#statsReqHint").textContent = t("stats.requestsHint", {
-      rate: Number(sum.successRate || 0).toFixed(1),
-      err: sum.errors || 0,
-    });
-    $("#statsTokensTotal").textContent = fmtCompact(sum.totalTokens || 0);
-    $("#statsTokensHint").textContent = (sum.reasoningTokens || 0) > 0
-      ? t("stats.tokensHintReasoning", {
-          in: fmtCompact(sum.promptTokens || 0),
-          out: fmtCompact(sum.completionTokens || 0),
-          r: fmtCompact(sum.reasoningTokens || 0),
-        })
-      : t("stats.tokensHint", {
-          in: fmtCompact(sum.promptTokens || 0),
-          out: fmtCompact(sum.completionTokens || 0),
-        });
-    $("#statsCacheRate").textContent = `${Number(sum.cacheHitRate || 0).toFixed(1)}%`;
-    $("#statsCacheHint").textContent = t("stats.cacheHint", {
-      hit: fmtCompact(sum.cachedTokens || 0),
-      create: fmtCompact(sum.cacheCreationTokens || 0),
-    });
-    $("#statsAvgLatency").textContent = `${fmtNum(sum.avgLatencyMs || 0)}ms`;
-    $("#statsTtftHint").textContent = (sum.avgTtftMs || 0) > 0
-      ? t("stats.ttftHint", { ms: fmtNum(sum.avgTtftMs) })
-      : t("stats.ttftNone");
+  /* ---------- Usage Analytics Page ---------- */
+  let usageTooltipEl = null;
 
-    const mBody = $("#statsModelsTbody");
-    if (mBody) {
-      const models = st.byModel || [];
-      if (!models.length) {
-        mBody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:24px 0">${esc(t("stats.emptyData"))}</td></tr>`;
-      } else {
-        mBody.innerHTML = models.map((m) => `
-          <tr>
-            <td style="white-space:nowrap">${esc(m.model)}</td>
-            <td class="num">${esc(fmtNum(m.requests))}</td>
-            <td class="num hide-xs">${Number(m.successRate || 0).toFixed(1)}%</td>
-            <td class="num">${esc(fmtCompact(m.totalTokens))}</td>
-            <td class="num">${cacheRateCell(m.cacheHitRate)}</td>
-            <td class="num hide-xs">${esc(fmtNum(m.avgLatencyMs))}ms${m.avgTtftMs ? ` <span class="muted">/ ${esc(fmtNum(m.avgTtftMs))}ms</span>` : ""}</td>
-          </tr>`).join("");
-      }
+  function ensureUsageTooltip() {
+    if (usageTooltipEl && document.body.contains(usageTooltipEl)) return usageTooltipEl;
+    const el = document.createElement("div");
+    el.id = "usageChartTooltip";
+    el.className = "usage-chart-tooltip";
+    el.hidden = true;
+    document.body.appendChild(el);
+    usageTooltipEl = el;
+    return el;
+  }
+
+  function hideUsageTooltip() {
+    if (usageTooltipEl) usageTooltipEl.hidden = true;
+    $$("#usageHeroChart .usage-bucket-group.is-active").forEach((g) => g.classList.remove("is-active"));
+  }
+
+  function showUsageTooltip(bucket, clientX, clientY) {
+    if (!bucket) return;
+    const tip = ensureUsageTooltip();
+    const errs = Number(bucket.errors || 0);
+    const reqs = Number(bucket.requests || 0);
+    const inUncached = Number(bucket.uncachedInputTokens || 0);
+    const cached = Number(bucket.cachedTokens || 0);
+    const outTok = Number(bucket.completionTokens || 0);
+    const reasoning = Number(bucket.reasoningTokens || 0);
+    const totalTok = Number(bucket.totalTokens || 0);
+    const cacheRate = Number(bucket.cacheHitRate || 0).toFixed(1);
+    const p50 = Number(bucket.p50LatencyMs || 0);
+    const p95 = Number(bucket.p95LatencyMs || 0);
+    const avg = Number(bucket.avgLatencyMs || 0);
+    const ttft = Number(bucket.avgTtftMs || 0);
+
+    tip.innerHTML = `
+      <div class="usage-tt-head">
+        <span>${esc(bucket.fullLabel || bucket.label || "")}</span>
+        <span>${esc(fmtCompact(totalTok))} tok</span>
+      </div>
+      <div class="usage-tt-row">
+        <span class="usage-tt-label">${esc(t("usage.ttReqs"))}</span>
+        <span class="usage-tt-val${errs > 0 ? " is-err" : ""}">${esc(fmtNum(reqs))}${errs > 0 ? ` / ${esc(fmtNum(errs))}` : " / 0"}</span>
+      </div>
+      <div class="usage-tt-sep"></div>
+      <div class="usage-tt-row">
+        <span class="usage-tt-label"><span class="legend-dot is-input"></span>${esc(t("usage.legendInput"))}</span>
+        <span class="usage-tt-val">${esc(fmtCompact(inUncached))}</span>
+      </div>
+      <div class="usage-tt-row">
+        <span class="usage-tt-label"><span class="legend-dot is-cache"></span>${esc(t("usage.legendCache"))}</span>
+        <span class="usage-tt-val">${esc(fmtCompact(cached))}</span>
+      </div>
+      <div class="usage-tt-row">
+        <span class="usage-tt-label"><span class="legend-dot is-output"></span>${esc(t("usage.legendOutput"))}</span>
+        <span class="usage-tt-val">${esc(fmtCompact(outTok))}</span>
+      </div>
+      ${reasoning > 0 ? `
+      <div class="usage-tt-row">
+        <span class="usage-tt-label">${esc(t("usage.mixReasoning"))}</span>
+        <span class="usage-tt-val">${esc(fmtCompact(reasoning))}</span>
+      </div>` : ""}
+      <div class="usage-tt-row">
+        <span class="usage-tt-label">${esc(t("usage.ttCacheRate"))}</span>
+        <span class="usage-tt-val">${esc(cacheRate)}%</span>
+      </div>
+      <div class="usage-tt-sep"></div>
+      <div class="usage-tt-row">
+        <span class="usage-tt-label">P50 / P95</span>
+        <span class="usage-tt-val">${reqs > 0 ? `${esc(fmtNum(p50))} / ${esc(fmtNum(p95))}ms` : "—"}</span>
+      </div>
+      <div class="usage-tt-row">
+        <span class="usage-tt-label">${ttft > 0 ? "TTFT" : esc(t("usage.ttAvg"))}</span>
+        <span class="usage-tt-val">${ttft > 0 ? `${esc(fmtNum(ttft))}ms` : (reqs > 0 ? `${esc(fmtNum(avg))}ms` : "—")}</span>
+      </div>`;
+
+    tip.hidden = false;
+    const pad = 14;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const rect = tip.getBoundingClientRect();
+    let left = clientX + pad;
+    let top = clientY - rect.height / 2;
+    if (left + rect.width > vw - 8) {
+      left = clientX - rect.width - pad;
+    }
+    if (left < 8) left = 8;
+    if (top + rect.height > vh - 8) top = vh - rect.height - 8;
+    if (top < 8) top = 8;
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+  }
+
+  function niceAxisMax(rawMax) {
+    if (!Number.isFinite(rawMax) || rawMax <= 0) return 10;
+    const exp = Math.pow(10, Math.floor(Math.log10(rawMax)));
+    const frac = rawMax / exp;
+    let nice;
+    if (frac <= 1) nice = 1;
+    else if (frac <= 2) nice = 2;
+    else if (frac <= 2.5) nice = 2.5;
+    else if (frac <= 5) nice = 5;
+    else nice = 10;
+    return nice * exp;
+  }
+
+  function renderUsageHeroLegend(metric) {
+    const el = $("#usageHeroLegend");
+    if (!el) return;
+    if (metric === "requests") {
+      el.innerHTML = `
+        <span class="legend-item"><span class="legend-dot is-req"></span><span>${esc(t("usage.legendOk"))}</span></span>
+        <span class="legend-item"><span class="legend-dot is-err"></span><span>${esc(t("usage.legendErr"))}</span></span>
+        <span class="legend-item"><span class="legend-dot is-cache is-line"></span><span>${esc(t("usage.legendCacheRate"))}</span></span>`;
+    } else if (metric === "latency") {
+      el.innerHTML = `
+        <span class="legend-item"><span class="legend-dot is-req is-line"></span><span>${esc(t("usage.legendP50"))}</span></span>
+        <span class="legend-item"><span class="legend-dot is-output is-dashed"></span><span>${esc(t("usage.legendP95"))}</span></span>
+        <span class="legend-item"><span class="legend-dot is-input is-line"></span><span>${esc(t("usage.legendTtft"))}</span></span>`;
+    } else {
+      el.innerHTML = `
+        <span class="legend-item"><span class="legend-dot is-input"></span><span>${esc(t("usage.legendInput"))}</span></span>
+        <span class="legend-item"><span class="legend-dot is-cache"></span><span>${esc(t("usage.legendCache"))}</span></span>
+        <span class="legend-item"><span class="legend-dot is-output"></span><span>${esc(t("usage.legendOutput"))}</span></span>`;
+    }
+  }
+
+  function buildUsageHeroSVG(series, metric) {
+    const pts = Array.isArray(series) ? series : [];
+    const hasData = pts.some((p) => Number(p.requests || 0) > 0 || Number(p.totalTokens || 0) > 0);
+    if (!pts.length || !hasData) {
+      return `<div class="usage-hero-empty">${esc(t("usage.emptyChart"))}</div>`;
     }
 
-    const aBody = $("#statsAccountsTbody");
-    if (aBody) {
-      const accounts = st.byAccount || [];
-      if (!accounts.length) {
-        aBody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center;padding:24px 0">${esc(t("stats.emptyData"))}</td></tr>`;
-      } else {
-        aBody.innerHTML = accounts.map((a) => `
-          <tr>
-            <td style="white-space:nowrap">${esc(a.name)}</td>
-            <td class="num">${esc(fmtNum(a.requests))}</td>
-            <td class="num hide-xs">${Number(a.successRate || 0).toFixed(1)}%</td>
-            <td class="num">${esc(fmtCompact(a.totalTokens))}</td>
-            <td class="num">${cacheRateCell(a.cacheHitRate)}</td>
-            <td class="num hide-xs">${esc(fmtNum(a.avgLatencyMs))}ms</td>
-          </tr>`).join("");
-      }
+    const isNarrow = window.innerWidth < 640;
+    const W = isNarrow ? 540 : 960;
+    const H = isNarrow ? 210 : 252;
+    const padL = 54;
+    const padR = metric === "requests" ? 44 : 18;
+    const padT = 16;
+    const padB = 30;
+    const innerW = W - padL - padR;
+    const innerH = H - padT - padB;
+    const n = pts.length;
+    const stepX = innerW / n;
+    const barW = Math.max(4, Math.min(28, stepX * 0.62));
+    const baseY = padT + innerH;
+
+    let maxVal = 0;
+    if (metric === "requests") {
+      maxVal = niceAxisMax(Math.max(1, ...pts.map((p) => Number(p.requests || 0))));
+    } else if (metric === "latency") {
+      maxVal = niceAxisMax(Math.max(100, ...pts.map((p) => Math.max(Number(p.p95LatencyMs || 0), Number(p.p50LatencyMs || 0), Number(p.avgTtftMs || 0)))));
+    } else {
+      maxVal = niceAxisMax(Math.max(1, ...pts.map((p) => Number(p.uncachedInputTokens || 0) + Number(p.cachedTokens || 0) + Number(p.completionTokens || 0))));
     }
 
-    const chart = $("#statsTrendChart");
-    if (chart) {
-      const hourly = st.hourly || [];
-      const maxReqs = Math.max(1, ...hourly.map((h) => h.requests || 0));
-      chart.innerHTML = hourly.map((h, i) => {
-        const reqH = h.requests > 0 ? Math.max(4, Math.round((h.requests / maxReqs) * 100)) : 0;
-        const cacheH = h.cacheHitRate > 0 ? Math.max(4, Math.round(h.cacheHitRate)) : 0;
-        const showLabel = i % 4 === 0 || i === hourly.length - 1;
-        const tip = t("stats.trendTip", {
-          label: h.label,
-          reqs: h.requests || 0,
-          errs: h.errors || 0,
-          rate: Number(h.cacheHitRate || 0).toFixed(1),
-        });
+    const yFor = (v) => baseY - (Math.max(0, v) / maxVal) * innerH;
+    const fmtTick = (v) => {
+      if (metric === "latency") return v >= 1000 ? `${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}s` : `${Math.round(v)}ms`;
+      if (metric === "requests") return fmtNum(Math.round(v));
+      return fmtCompact(Math.round(v));
+    };
+
+    const gridSteps = [0, 0.25, 0.5, 0.75, 1];
+    const gridHTML = gridSteps.map((ratio) => {
+      const val = maxVal * ratio;
+      const y = (baseY - ratio * innerH).toFixed(1);
+      const cls = ratio === 0 ? "usage-axis-base" : "usage-grid-line";
+      const rightTick = metric === "requests" && (ratio === 0 || ratio === 0.5 || ratio === 1)
+        ? `<text class="usage-axis-text" x="${W - padR + 8}" y="${(Number(y) + 4).toFixed(1)}">${Math.round(ratio * 100)}%</text>`
+        : "";
+      return `
+        <line class="${cls}" x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}"></line>
+        <text class="usage-axis-text" x="${padL - 8}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end">${esc(fmtTick(val))}</text>
+        ${rightTick}`;
+    }).join("");
+
+    // Sparse X-axis labels to avoid overlap
+    const maxLabels = isNarrow ? 5 : 8;
+    const labelStride = Math.max(1, Math.ceil(n / maxLabels));
+    const xLabelsHTML = pts.map((p, i) => {
+      if (i % labelStride !== 0 && i !== n - 1) return "";
+      if (i !== n - 1 && n - 1 - i < Math.ceil(labelStride * 0.55)) return "";
+      const cx = padL + stepX * i + stepX / 2;
+      return `<text class="usage-axis-text" x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle">${esc(p.label || "")}</text>`;
+    }).join("");
+
+    let dataHTML = "";
+    if (metric === "tokens") {
+      dataHTML = pts.map((p, i) => {
+        const cx = padL + stepX * i + stepX / 2;
+        const bx = cx - barW / 2;
+        const inTok = Number(p.uncachedInputTokens || 0);
+        const caTok = Number(p.cachedTokens || 0);
+        const outTok = Number(p.completionTokens || 0);
+        let yCursor = baseY;
+        let segs = "";
+        const pushSeg = (val, cls) => {
+          if (val <= 0) return;
+          const h = Math.max(1.5, (val / maxVal) * innerH);
+          yCursor -= h;
+          segs += `<rect class="${cls}" x="${bx.toFixed(1)}" y="${yCursor.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5"></rect>`;
+        };
+        pushSeg(inTok, "usage-bar-input");
+        pushSeg(caTok, "usage-bar-cache");
+        pushSeg(outTok, "usage-bar-output");
         return `
-          <div class="trend-col" title="${esc(tip)}">
-            <div class="trend-bars">
-              <div class="trend-bar is-req" style="height:${reqH}%"></div>
-              <div class="trend-bar is-cache" style="height:${cacheH}%"></div>
-            </div>
-            <span class="trend-label">${showLabel ? esc(h.label.slice(0, 2)) : ""}</span>
-          </div>`;
+          <g class="usage-bucket-group" data-bucket-idx="${i}">
+            <rect class="usage-hit-bg" x="${(padL + stepX * i).toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${innerH}"></rect>
+            ${segs}
+          </g>`;
       }).join("");
+    } else if (metric === "requests") {
+      const barsHTML = pts.map((p, i) => {
+        const cx = padL + stepX * i + stepX / 2;
+        const bx = cx - barW / 2;
+        const ok = Number(p.ok || 0);
+        const err = Number(p.errors || 0);
+        let yCursor = baseY;
+        let segs = "";
+        if (ok > 0) {
+          const h = Math.max(2, (ok / maxVal) * innerH);
+          yCursor -= h;
+          segs += `<rect class="usage-bar-ok" x="${bx.toFixed(1)}" y="${yCursor.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2"></rect>`;
+        }
+        if (err > 0) {
+          const h = Math.max(2, (err / maxVal) * innerH);
+          yCursor -= h;
+          segs += `<rect class="usage-bar-err" x="${bx.toFixed(1)}" y="${yCursor.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2"></rect>`;
+        }
+        return `
+          <g class="usage-bucket-group" data-bucket-idx="${i}">
+            <rect class="usage-hit-bg" x="${(padL + stepX * i).toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${innerH}"></rect>
+            ${segs}
+          </g>`;
+      }).join("");
+
+      const cachePts = [];
+      pts.forEach((p, i) => {
+        if (Number(p.requests || 0) <= 0) return;
+        const cx = padL + stepX * i + stepX / 2;
+        const cy = baseY - (Math.max(0, Math.min(100, Number(p.cacheHitRate || 0))) / 100) * innerH;
+        cachePts.push({ x: cx, y: cy });
+      });
+      const cacheLine = cachePts.length > 1
+        ? `<path class="usage-line-cache" d="${cachePts.map((pt, i) => `${i === 0 ? "M" : "L"}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(" ")}"></path>`
+        : "";
+      const cacheDots = cachePts.map((pt) => `<circle class="usage-pt-dot is-cache" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="2.8"></circle>`).join("");
+      dataHTML = barsHTML + cacheLine + cacheDots;
+    } else {
+      // Latency mode: P95 dashed, P50 solid + soft area, TTFT solid
+      const buildLine = (getter, cls, areaCls, dotCls) => {
+        const coords = [];
+        pts.forEach((p, i) => {
+          const val = getter(p);
+          if (val <= 0) return;
+          const cx = padL + stepX * i + stepX / 2;
+          coords.push({ x: cx, y: yFor(val) });
+        });
+        if (!coords.length) return "";
+        const d = coords.map((pt, i) => `${i === 0 ? "M" : "L"}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(" ");
+        const area = areaCls && coords.length > 1
+          ? `<path class="${areaCls}" d="${d} L${coords[coords.length - 1].x.toFixed(1)},${baseY.toFixed(1)} L${coords[0].x.toFixed(1)},${baseY.toFixed(1)} Z"></path>`
+          : "";
+        const path = coords.length > 1 ? `<path class="${cls}" d="${d}"></path>` : "";
+        const dots = coords.map((pt) => `<circle class="usage-pt-dot ${dotCls}" cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="2.8"></circle>`).join("");
+        return area + path + dots;
+      };
+      const hitBands = pts.map((_, i) => `
+        <g class="usage-bucket-group" data-bucket-idx="${i}">
+          <rect class="usage-hit-bg" x="${(padL + stepX * i).toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${innerH}"></rect>
+        </g>`).join("");
+      dataHTML =
+        hitBands +
+        buildLine((p) => Number(p.p50LatencyMs || 0), "usage-line-p50", "usage-area-p50", "is-p50") +
+        buildLine((p) => Number(p.p95LatencyMs || 0), "usage-line-p95", "", "is-p95") +
+        buildLine((p) => Number(p.avgTtftMs || 0), "usage-line-ttft", "", "is-ttft");
     }
+
+    return `
+      <svg class="usage-hero-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(t("usage.trendTitle"))}">
+        ${gridHTML}
+        ${dataHTML}
+        ${xLabelsHTML}
+      </svg>`;
+  }
+
+  function renderUsageFilterSelects(st) {
+    const accSel = $("#usageAccountFilter");
+    const modSel = $("#usageModelFilter");
+    const resetBtn = $("#btnUsageResetFilters");
+    const filters = (st && st.filters) || {};
+
+    if (accSel) {
+      const accOpts = Array.isArray(filters.accounts) ? filters.accounts : [];
+      const cur = state.usageUID || "";
+      const html = [`<option value="">${esc(t("usage.allAccounts"))}</option>`]
+        .concat(accOpts.map((a) => {
+          const label = a.requests > 0 ? `${a.name} (${fmtCompact(a.totalTokens || 0)})` : a.name;
+          return `<option value="${esc(a.uid)}">${esc(label)}</option>`;
+        }));
+      if (cur && !accOpts.some((a) => a.uid === cur)) {
+        html.push(`<option value="${esc(cur)}">${esc(cur)}</option>`);
+      }
+      accSel.innerHTML = html.join("");
+      accSel.value = cur;
+      syncCustomSelect(accSel);
+    }
+
+    if (modSel) {
+      const modOpts = Array.isArray(filters.models) ? filters.models : [];
+      const cur = state.usageModel || "";
+      const html = [`<option value="">${esc(t("usage.allModels"))}</option>`]
+        .concat(modOpts.map((m) => `<option value="${esc(m.model)}">${esc(`${m.model} (${fmtNum(m.requests || 0)})`)}</option>`));
+      if (cur && !modOpts.some((m) => m.model === cur)) {
+        html.push(`<option value="${esc(cur)}">${esc(cur)}</option>`);
+      }
+      modSel.innerHTML = html.join("");
+      modSel.value = cur;
+      syncCustomSelect(modSel);
+    }
+
+    if (resetBtn) {
+      resetBtn.hidden = !(state.usageUID || state.usageModel);
+    }
+  }
+
+  function renderUsageAccountRank(st) {
+    const listEl = $("#usageAccountRankList");
+    const moreWrap = $("#usageAccountRankMoreWrap");
+    const moreBtn = $("#btnUsageRankToggle");
+    if (!listEl) return;
+    const raw = (st && Array.isArray(st.byAccount)) ? [...st.byAccount] : [];
+    const by = state.usageRankBy || "tokens";
+    const metricVal = (a) => by === "requests" ? Number(a.requests || 0) : (by === "errors" ? Number(a.errors || 0) : Number(a.totalTokens || 0));
+    raw.sort((a, b) => metricVal(b) - metricVal(a) || Number(b.totalTokens || 0) - Number(a.totalTokens || 0));
+
+    if (!raw.length) {
+      listEl.innerHTML = `<div class="usage-empty-inline">${esc(t("usage.emptyData"))}</div>`;
+      if (moreWrap) moreWrap.hidden = true;
+      return;
+    }
+
+    const totalAll = raw.reduce((s, a) => s + metricVal(a), 0);
+    const maxVal = Math.max(1, ...raw.map(metricVal));
+    const limit = state.usageRankExpanded ? raw.length : 8;
+    const shown = raw.slice(0, limit);
+    const accStatusMap = {};
+    state.accounts.forEach((a) => { accStatusMap[a.uid] = a.status; });
+
+    listEl.innerHTML = shown.map((a) => {
+      const val = metricVal(a);
+      const pct = totalAll > 0 ? Math.round((val / totalAll) * 100) : 0;
+      const barPct = maxVal > 0 ? Math.max(val > 0 ? 2 : 0, (val / maxVal) * 100) : 0;
+      const isSelected = state.usageUID === a.uid;
+      const dotStatus = accStatusMap[a.uid] || (a.errors > 0 && a.ok === 0 ? "error" : "ready");
+
+      let segsHTML = "";
+      if (by === "tokens") {
+        const inTok = Number(a.uncachedInputTokens || 0);
+        const caTok = Number(a.cachedTokens || 0);
+        const outTok = Number(a.completionTokens || 0);
+        const rowSum = Math.max(1, inTok + caTok + outTok);
+        segsHTML = `
+          <span class="usage-hbar-seg is-cache" style="width:${(barPct * caTok / rowSum).toFixed(2)}%"></span>
+          <span class="usage-hbar-seg is-input" style="width:${(barPct * inTok / rowSum).toFixed(2)}%"></span>
+          <span class="usage-hbar-seg is-output" style="width:${(barPct * outTok / rowSum).toFixed(2)}%"></span>`;
+      } else if (by === "errors") {
+        segsHTML = `<span class="usage-hbar-seg is-err" style="width:${barPct.toFixed(2)}%"></span>`;
+      } else {
+        const ok = Number(a.ok || 0);
+        const err = Number(a.errors || 0);
+        const rowSum = Math.max(1, ok + err);
+        segsHTML = `
+          <span class="usage-hbar-seg is-req" style="width:${(barPct * ok / rowSum).toFixed(2)}%"></span>
+          <span class="usage-hbar-seg is-err" style="width:${(barPct * err / rowSum).toFixed(2)}%"></span>`;
+      }
+
+      const displayVal = by === "tokens" ? fmtCompact(val) : fmtNum(val);
+      const subLeft = `${fmtNum(a.requests || 0)} · ${Number(a.successRate || 0).toFixed(1)}% · ${t("stats.cacheRate")} ${Number(a.cacheHitRate || 0).toFixed(1)}%`;
+      const subRight = a.topModel ? a.topModel : "";
+
+      return `
+        <button type="button" class="usage-rank-item${isSelected ? " is-selected" : ""}" data-usage-pick-uid="${esc(a.uid)}" aria-pressed="${isSelected ? "true" : "false"}">
+          <div class="usage-rank-top">
+            <span class="usage-rank-name-wrap">
+              <span class="dot is-${esc(dotStatus)}" aria-hidden="true"></span>
+              <span class="usage-rank-name">${esc(a.name || a.uid)}</span>
+            </span>
+            <span class="usage-rank-val-wrap">
+              <span class="usage-rank-val">${esc(displayVal)}</span>
+              <span class="usage-rank-pct">${pct}%</span>
+            </span>
+          </div>
+          <div class="usage-hbar-track" aria-hidden="true">${segsHTML}</div>
+          <div class="usage-rank-meta">
+            <span>${esc(subLeft)}</span>
+            <span title="${esc(subRight)}">${esc(subRight)}</span>
+          </div>
+        </button>`;
+    }).join("");
+
+    if (moreWrap && moreBtn) {
+      if (raw.length > 8) {
+        moreWrap.hidden = false;
+        moreBtn.textContent = state.usageRankExpanded
+          ? t("usage.rankCollapse")
+          : t("usage.rankShowMore", { n: raw.length - 8 });
+      } else {
+        moreWrap.hidden = true;
+      }
+    }
+  }
+
+  function renderUsageSidePanel(st) {
+    const modelList = $("#usageModelRankList");
+    const modelCount = $("#usageModelDistCount");
+    const mixEl = $("#usageTokenMix");
+    const mixTotalEl = $("#usageTokenMixTotal");
+    const healthEl = $("#usageHealthMix");
+    const streamEl = $("#usageStreamShare");
+
+    const models = (st && Array.isArray(st.byModel)) ? st.byModel : [];
+    if (modelCount) modelCount.textContent = String(models.length);
+    if (modelList) {
+      if (!models.length) {
+        modelList.innerHTML = `<div class="usage-empty-inline">${esc(t("usage.emptyData"))}</div>`;
+      } else {
+        const totalTok = Math.max(1, models.reduce((s, m) => s + Number(m.totalTokens || 0), 0));
+        const maxTok = Math.max(1, ...models.map((m) => Number(m.totalTokens || 0)));
+        modelList.innerHTML = models.slice(0, 6).map((m) => {
+          const val = Number(m.totalTokens || 0);
+          const pct = Math.round((val / totalTok) * 100);
+          const barW = Math.max(val > 0 ? 2 : 0, (val / maxTok) * 100);
+          const isSelected = state.usageModel === m.model;
+          const inTok = Number(m.uncachedInputTokens || 0);
+          const caTok = Number(m.cachedTokens || 0);
+          const outTok = Number(m.completionTokens || 0);
+          const rowSum = Math.max(1, inTok + caTok + outTok);
+          return `
+            <button type="button" class="usage-rank-item${isSelected ? " is-selected" : ""}" data-usage-pick-model="${esc(m.model)}" aria-pressed="${isSelected ? "true" : "false"}">
+              <div class="usage-rank-top">
+                <span class="usage-rank-name mono" title="${esc(m.model)}">${esc(m.model)}</span>
+                <span class="usage-rank-val-wrap">
+                  <span class="usage-rank-val">${esc(fmtCompact(val))}</span>
+                  <span class="usage-rank-pct">${pct}%</span>
+                </span>
+              </div>
+              <div class="usage-hbar-track" aria-hidden="true">
+                <span class="usage-hbar-seg is-cache" style="width:${(barW * caTok / rowSum).toFixed(2)}%"></span>
+                <span class="usage-hbar-seg is-input" style="width:${(barW * inTok / rowSum).toFixed(2)}%"></span>
+                <span class="usage-hbar-seg is-output" style="width:${(barW * outTok / rowSum).toFixed(2)}%"></span>
+              </div>
+            </button>`;
+        }).join("");
+      }
+    }
+
+    const sum = (st && st.summary) || {};
+    const inUncached = Number(sum.uncachedInputTokens || 0);
+    const cached = Number(sum.cachedTokens || 0);
+    const outTok = Number(sum.completionTokens || 0);
+    const reasoning = Number(sum.reasoningTokens || 0);
+    const mixSum = inUncached + cached + outTok;
+    if (mixTotalEl) mixTotalEl.textContent = mixSum > 0 ? fmtCompact(sum.totalTokens || mixSum) : "—";
+    if (mixEl) {
+      if (mixSum <= 0) {
+        mixEl.innerHTML = `<div class="usage-empty-inline">${esc(t("usage.emptyData"))}</div>`;
+      } else {
+        const pCache = (cached / mixSum) * 100;
+        const pIn = (inUncached / mixSum) * 100;
+        const pOut = (outTok / mixSum) * 100;
+        mixEl.innerHTML = `
+          <div class="usage-mix-bar" aria-hidden="true">
+            <span class="usage-mix-seg is-cache" style="width:${pCache.toFixed(2)}%"></span>
+            <span class="usage-mix-seg is-input" style="width:${pIn.toFixed(2)}%"></span>
+            <span class="usage-mix-seg is-output" style="width:${pOut.toFixed(2)}%"></span>
+          </div>
+          <div class="usage-mix-legend">
+            <div class="usage-mix-kv"><span class="usage-mix-label"><span class="legend-dot is-cache"></span>${esc(t("usage.mixCache"))}</span><span class="usage-mix-val">${esc(fmtCompact(cached))} (${Math.round(pCache)}%)</span></div>
+            <div class="usage-mix-kv"><span class="usage-mix-label"><span class="legend-dot is-input"></span>${esc(t("usage.mixInput"))}</span><span class="usage-mix-val">${esc(fmtCompact(inUncached))} (${Math.round(pIn)}%)</span></div>
+            <div class="usage-mix-kv"><span class="usage-mix-label"><span class="legend-dot is-output"></span>${esc(t("usage.mixOutput"))}</span><span class="usage-mix-val">${esc(fmtCompact(outTok))} (${Math.round(pOut)}%)</span></div>
+            ${reasoning > 0 ? `<div class="usage-mix-kv"><span class="usage-mix-label">${esc(t("usage.mixReasoning"))}</span><span class="usage-mix-val">${esc(fmtCompact(reasoning))}</span></div>` : ""}
+          </div>`;
+      }
+    }
+
+    const reqTotal = Number(sum.requests || 0);
+    const streamPct = reqTotal > 0 ? Math.round((Number(sum.streamRequests || 0) / reqTotal) * 100) : 0;
+    if (streamEl) streamEl.textContent = reqTotal > 0 ? t("usage.streamShare", { pct: streamPct }) : "—";
+    if (healthEl) {
+      const statuses = (st && Array.isArray(st.byStatus)) ? st.byStatus : [];
+      if (!statuses.length || reqTotal <= 0) {
+        healthEl.innerHTML = `<div class="usage-empty-inline">${esc(t("usage.emptyData"))}</div>`;
+      } else {
+        const segHTML = statuses.map((s) => {
+          const code = Number(s.status || 0);
+          const cls = code >= 200 && code < 300 ? "is-ok" : (code === 429 ? "is-warn" : "is-err");
+          return `<span class="usage-mix-seg ${cls}" style="width:${Number(s.share || 0).toFixed(2)}%"></span>`;
+        }).join("");
+        const chipsHTML = statuses.map((s) => {
+          const code = Number(s.status || 0);
+          const dotCls = code >= 200 && code < 300 ? "is-ok" : (code === 429 ? "is-warning" : "is-error");
+          return `<span class="usage-status-item"><span class="dot ${dotCls}" aria-hidden="true"></span><span>${code || "ERR"}</span><span class="muted">${esc(fmtNum(s.requests || 0))} (${Number(s.share || 0).toFixed(1)}%)</span></span>`;
+        }).join("");
+        healthEl.innerHTML = `<div class="usage-mix-bar" aria-hidden="true">${segHTML}</div><div class="usage-status-chips">${chipsHTML}</div>`;
+      }
+    }
+  }
+
+  function renderUsageDetailTables(st) {
+    const tab = state.usageDetailTab === "models" ? "models" : "accounts";
+    $$(".usage-detail-tab").forEach((b) => {
+      const active = b.dataset.usageDetailTab === tab;
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    $$(".usage-detail-pane").forEach((p) => {
+      p.hidden = p.dataset.usageDetailPane !== tab;
+    });
+
+    const accounts = (st && Array.isArray(st.byAccount)) ? st.byAccount : [];
+    const models = (st && Array.isArray(st.byModel)) ? st.byModel : [];
+    const tcAcc = $("#usageTabCountAccounts");
+    const tcMod = $("#usageTabCountModels");
+    if (tcAcc) tcAcc.textContent = String(accounts.length);
+    if (tcMod) tcMod.textContent = String(models.length);
+
+    const q = (state.usageDetailSearch || "").trim().toLowerCase();
+    const sortBy = state.usageDetailSort || "tokens";
+    const sorter = (a, b) => {
+      if (sortBy === "requests") return Number(b.requests || 0) - Number(a.requests || 0);
+      if (sortBy === "errors") return Number(b.errors || 0) - Number(a.errors || 0) || Number(b.requests || 0) - Number(a.requests || 0);
+      if (sortBy === "cache") return Number(b.cacheHitRate || 0) - Number(a.cacheHitRate || 0);
+      if (sortBy === "latency") return Number(b.p50LatencyMs || 0) - Number(a.p50LatencyMs || 0);
+      return Number(b.totalTokens || 0) - Number(a.totalTokens || 0);
+    };
+
+    const poolMap = {};
+    state.accounts.forEach((a) => { poolMap[a.uid] = a; });
+
+    const aBody = $("#usageAccountsTbody");
+    if (aBody) {
+      const rows = accounts
+        .filter((a) => !q || `${a.name || ""} ${a.uid || ""} ${a.topModel || ""}`.toLowerCase().includes(q))
+        .sort(sorter);
+      if (!rows.length) {
+        aBody.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:24px 0">${esc(t("usage.emptyData"))}</td></tr>`;
+      } else {
+        aBody.innerHTML = rows.map((a) => {
+          const poolAcc = poolMap[a.uid];
+          const dotStatus = poolAcc ? poolAcc.status : (a.errors > 0 && a.ok === 0 ? "error" : "ready");
+          const isFiltered = state.usageUID === a.uid;
+          const shortUID = a.uid && a.uid.length > 12 ? `${a.uid.slice(0, 6)}…${a.uid.slice(-4)}` : (a.uid || "");
+          const cm = poolAcc ? computeCreditsMetrics(poolAcc.credits) : null;
+          const creditCell = cm
+            ? (cm.hasTotal
+              ? `<span class="usage-inline-credit"><span class="${cm.tone ? `credit-remain ${cm.tone}` : ""}">${esc(fmtNum(cm.remain))}</span><span class="credit-bar"><span class="credit-bar-fill${cm.tone ? ` ${cm.tone}` : ""}" style="width:${cm.pct.toFixed(1)}%"></span></span></span>`
+              : esc(fmtNum(cm.remain)))
+            : `<span class="muted">—</span>`;
+          const errSub = a.errors > 0 ? ` <span class="usage-sub-inline is-danger">(${esc(t("usage.errCount", { n: a.errors }))})</span>` : "";
+          return `
+            <tr class="is-clickable" data-usage-row-uid="${esc(a.uid)}">
+              <td>
+                <div class="account-id-line">
+                  <span class="dot is-${esc(dotStatus)}" aria-hidden="true"></span>
+                  <span class="uid-name">${esc(a.name || shortUID)}</span>
+                </div>
+                ${a.topModel ? `<div class="cell-sub" title="${esc(a.topModel)}">${esc(t("usage.topModel", { model: a.topModel }))}</div>` : ""}
+              </td>
+              <td class="num">
+                <div>${esc(fmtNum(a.requests || 0))}${errSub}</div>
+                <div class="cell-sub" style="max-width:none">${Number(a.successRate || 0).toFixed(1)}%</div>
+              </td>
+              <td class="num">
+                <div>${esc(fmtCompact(a.totalTokens || 0))}</div>
+                <div class="cell-sub" style="max-width:none">${esc(fmtCompact(a.promptTokens || 0))} / ${esc(fmtCompact(a.completionTokens || 0))}</div>
+              </td>
+              <td class="num">${cacheRateCell(a.cacheHitRate)}</td>
+              <td class="num hide-xs">${esc(fmtNum(a.p50LatencyMs || 0))}ms <span class="muted">/ ${esc(fmtNum(a.p95LatencyMs || 0))}ms</span></td>
+              <td class="num hide-md">${creditCell}</td>
+              <td class="num hide-xs" data-stop-row>
+                <span class="usage-row-actions">
+                  <button type="button" class="btn-action-text" data-usage-jump-logs="${esc(a.uid)}">${esc(t("usage.actionLogs"))}</button>
+                  <button type="button" class="btn-action-text" data-usage-pick-uid="${esc(a.uid)}">${esc(isFiltered ? t("usage.actionClearFilter") : t("usage.actionFilter"))}</button>
+                </span>
+              </td>
+            </tr>`;
+        }).join("");
+      }
+    }
+
+    const mBody = $("#usageModelsTbody");
+    if (mBody) {
+      const rows = models
+        .filter((m) => !q || String(m.model || "").toLowerCase().includes(q))
+        .sort(sorter);
+      if (!rows.length) {
+        mBody.innerHTML = `<tr><td colspan="7" class="muted" style="text-align:center;padding:24px 0">${esc(t("usage.emptyData"))}</td></tr>`;
+      } else {
+        mBody.innerHTML = rows.map((m) => {
+          const isFiltered = state.usageModel === m.model;
+          const errSub = m.errors > 0 ? ` <span class="usage-sub-inline is-danger">(${esc(t("usage.errCount", { n: m.errors }))})</span>` : "";
+          return `
+            <tr class="is-clickable" data-usage-row-model="${esc(m.model)}">
+              <td style="white-space:nowrap">${esc(m.model)}</td>
+              <td class="num">
+                <div>${esc(fmtNum(m.requests || 0))}${errSub}</div>
+                <div class="cell-sub" style="max-width:none">${Number(m.successRate || 0).toFixed(1)}%</div>
+              </td>
+              <td class="num">
+                <div>${esc(fmtCompact(m.totalTokens || 0))}</div>
+                <div class="cell-sub" style="max-width:none">${esc(fmtCompact(m.promptTokens || 0))} / ${esc(fmtCompact(m.completionTokens || 0))}</div>
+              </td>
+              <td class="num">${cacheRateCell(m.cacheHitRate)}</td>
+              <td class="num hide-xs">${esc(fmtNum(m.p50LatencyMs || 0))}ms <span class="muted">/ ${esc(fmtNum(m.p95LatencyMs || 0))}ms</span></td>
+              <td class="num hide-md">${m.avgTtftMs > 0 ? `${esc(fmtNum(m.avgTtftMs))}ms` : `<span class="muted">—</span>`}</td>
+              <td class="num hide-xs" data-stop-row>
+                <span class="usage-row-actions">
+                  <button type="button" class="btn-action-text" data-usage-jump-logs="${esc(m.model)}">${esc(t("usage.actionLogs"))}</button>
+                  <button type="button" class="btn-action-text" data-usage-pick-model="${esc(m.model)}">${esc(isFiltered ? t("usage.actionClearFilter") : t("usage.actionFilter"))}</button>
+                </span>
+              </td>
+            </tr>`;
+        }).join("");
+      }
+    }
+  }
+
+  function renderUsage() {
+    $$("[data-usage-range]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.usageRange === state.usageRange);
+    });
+    $$("[data-usage-metric]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.usageMetric === state.usageMetric);
+    });
+    $$("[data-usage-rank-by]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.usageRankBy === state.usageRankBy);
+    });
+    const sortSel = $("#usageDetailSort");
+    if (sortSel && sortSel.value !== state.usageDetailSort) {
+      sortSel.value = state.usageDetailSort;
+      syncCustomSelect(sortSel);
+    }
+
+    const st = state.usageStats;
+    renderUsageHeroLegend(state.usageMetric);
+    if (!st) {
+      const chart = $("#usageHeroChart");
+      if (chart) chart.innerHTML = `<div class="usage-hero-empty">${esc(t("drawer.usageLoading"))}</div>`;
+      return;
+    }
+
+    const sum = st.summary || {};
+    const retainedEl = $("#usageRetainedHint");
+    if (retainedEl) retainedEl.textContent = t("usage.retainedHint", { n: st.retainedLogs || 0 });
+
+    const tokEl = $("#usageStatTokens");
+    const tokBar = $("#usageStatTokenBar");
+    const tokHint = $("#usageStatTokensHint");
+    if (tokEl) tokEl.textContent = fmtCompact(sum.totalTokens || 0);
+    if (tokBar) {
+      const inUncached = Number(sum.uncachedInputTokens || 0);
+      const cached = Number(sum.cachedTokens || 0);
+      const outTok = Number(sum.completionTokens || 0);
+      const mixSum = inUncached + cached + outTok;
+      if (mixSum > 0) {
+        tokBar.hidden = false;
+        const segs = tokBar.querySelectorAll(".usage-mini-seg");
+        if (segs[0]) segs[0].style.width = `${((cached / mixSum) * 100).toFixed(1)}%`;
+        if (segs[1]) segs[1].style.width = `${((inUncached / mixSum) * 100).toFixed(1)}%`;
+        if (segs[2]) segs[2].style.width = `${((outTok / mixSum) * 100).toFixed(1)}%`;
+      } else {
+        tokBar.hidden = true;
+      }
+    }
+    if (tokHint) {
+      tokHint.textContent = (sum.reasoningTokens || 0) > 0
+        ? t("stats.tokensHintReasoning", {
+            in: fmtCompact(sum.promptTokens || 0),
+            out: fmtCompact(sum.completionTokens || 0),
+            r: fmtCompact(sum.reasoningTokens || 0),
+          })
+        : t("stats.tokensHint", {
+            in: fmtCompact(sum.promptTokens || 0),
+            out: fmtCompact(sum.completionTokens || 0),
+          });
+    }
+
+    const reqEl = $("#usageStatReqs");
+    const reqHint = $("#usageStatReqsHint");
+    if (reqEl) reqEl.textContent = fmtNum(sum.requests || 0);
+    if (reqHint) {
+      reqHint.textContent = t("stats.requestsHint", {
+        rate: Number(sum.successRate || 0).toFixed(1),
+        err: sum.errors || 0,
+      });
+    }
+
+    const cacheEl = $("#usageStatCache");
+    const cacheHint = $("#usageStatCacheHint");
+    if (cacheEl) cacheEl.textContent = `${Number(sum.cacheHitRate || 0).toFixed(1)}%`;
+    if (cacheHint) {
+      cacheHint.textContent = t("stats.cacheHint", {
+        hit: fmtCompact(sum.cachedTokens || 0),
+        create: fmtCompact(sum.cacheCreationTokens || 0),
+      });
+    }
+
+    const latEl = $("#usageStatLatency");
+    const latHint = $("#usageStatLatencyHint");
+    const hasReqs = Number(sum.requests || 0) > 0;
+    if (latEl) latEl.textContent = hasReqs ? `${fmtNum(sum.p50LatencyMs || 0)}ms` : "—";
+    if (latHint) {
+      if (!hasReqs) {
+        latHint.textContent = t("stats.ttftNone");
+      } else if (Number(sum.avgTtftMs || 0) > 0) {
+        latHint.textContent = t("usage.latencyHint", {
+          p95: fmtNum(sum.p95LatencyMs || 0),
+          ttft: fmtNum(sum.avgTtftMs || 0),
+        });
+      } else {
+        latHint.textContent = t("usage.latencyHintNoTtft", {
+          p95: fmtNum(sum.p95LatencyMs || 0),
+          max: fmtNum(sum.maxLatencyMs || 0),
+        });
+      }
+    }
+
+    const granEl = $("#usageTrendGranularity");
+    if (granEl) granEl.textContent = st.granularity === "day" ? t("usage.granDay") : t("usage.granHour");
+
+    renderUsageFilterSelects(st);
+
+    const heroChart = $("#usageHeroChart");
+    if (heroChart) {
+      heroChart.innerHTML = buildUsageHeroSVG(st.series, state.usageMetric);
+    }
+
+    renderUsageAccountRank(st);
+    renderUsageSidePanel(st);
+    renderUsageDetailTables(st);
   }
 
   function renderKeys() {
@@ -3705,6 +4739,12 @@
     $("#drawerPriority").value = String(Number(acc.priority || 0));
     $("#drawerNote").value = acc.note || "";
     $("#btnUnbanAccount").hidden = !acc.banned;
+    const isCliAcc = isCLIChannelAccount(acc);
+    const creditsBtn = $("#btnFetchCredits");
+    if (creditsBtn) {
+      creditsBtn.classList.toggle("is-warning-action", isCliAcc);
+      creditsBtn.title = t(isCliAcc ? "drawer.creditsTitleCli" : "drawer.creditsTitle");
+    }
     const probe = $("#probeResult");
     probe.hidden = true;
 
@@ -3750,13 +4790,14 @@
             </div>
             <div class="drawer-credit-stat">
               <span class="drawer-credit-stat-label">${esc(t("drawer.kvCreditsUsed"))}</span>
-              <span class="drawer-credit-stat-val">${esc(fmtNum(cm.used))}</span>
+              <span class="drawer-credit-stat-val">${esc(cm.hasUsed ? fmtNum(cm.used) : "—")}</span>
             </div>
             <div class="drawer-credit-stat">
               <span class="drawer-credit-stat-label">${esc(t("drawer.kvCreditsSize"))}</span>
               <span class="drawer-credit-stat-val">${esc(cm.hasTotal ? fmtNum(cm.size) : "—")}</span>
             </div>
           </div>
+          ${!cm.hasTotal ? `<div class="drawer-credit-note">${esc(t("drawer.creditsTotalUnknownNote"))}</div>` : ""}
           ${acc.credits.updatedAt ? `<div class="drawer-credit-foot">${esc(t("accounts.creditsUpdatedTip", { time: fmtTimeWithRel(acc.credits.updatedAt, "past") }))}</div>` : ""}`;
         creditsCard.hidden = false;
       } else {
@@ -3797,8 +4838,12 @@
       lcRows.push(kvRow(t("drawer.kvLastErrorAt"), fmtTimeWithRel(acc.lastErrorAt, "past"), "is-warning"));
     }
     if (acc.credits) {
+      const cm = computeCreditsMetrics(acc.credits);
       const tier = acc.credits.isPaidUser ? t("drawer.kvPaid") : t("drawer.kvFree");
-      lcRows.push(kvRow(t("drawer.kvCredits"), `${fmtNum(acc.credits.remain)} / ${fmtNum(acc.credits.size)} (used ${fmtNum(acc.credits.used)}) · ${tier}`));
+      const creditText = cm && cm.hasTotal
+        ? `${fmtNum(cm.remain)} / ${fmtNum(cm.size)} (${t("drawer.kvCreditsUsed")} ${fmtNum(cm.used)}) · ${tier}`
+        : `${fmtNum(cm ? cm.remain : acc.credits.remain)} (${t("drawer.creditsTotalUnknownShort")}) · ${tier}`;
+      lcRows.push(kvRow(t("drawer.kvCredits"), creditText));
       if (acc.credits.updatedAt) {
         lcRows.push(kvRow(t("drawer.kvCreditsAt"), fmtTimeWithRel(acc.credits.updatedAt, "past")));
       }
@@ -3821,6 +4866,12 @@
     pfRows.push(kvRow(t("drawer.kvHasRefresh"), acc.hasRefreshToken ? t("drawer.kvYes") : t("drawer.kvNo"), acc.hasRefreshToken ? "is-success" : "is-warning"));
     pfRows.push(kvRow(t("drawer.kvHasDevice"), acc.hasDeviceToken ? `${t("drawer.kvYes")} · ${turingText(acc.turingMode)}` : `${t("drawer.kvNo")} · ${turingText(acc.turingMode)}`));
     pfRows.push(kvRow(t("drawer.kvClient"), `${acc.clientProduct || "—"} ${acc.clientVersion || ""}`.trim()));
+    if (acc.authChannel) {
+      pfRows.push(kvRow(t("drawer.kvAuthChannel"), acc.authChannel, isCliAcc ? "is-warning" : ""));
+    }
+    if (acc.turingChannel) {
+      pfRows.push(kvRow(t("drawer.kvTuringChannel"), acc.turingChannel));
+    }
     pfRows.push(kvRow(t("drawer.kvPlatform"), `${acc.clientPlatform || "—"} / ${acc.os || "—"} / ${acc.arch || "—"}`));
     if (acc.deviceId || acc.deviceName) {
       pfRows.push(kvRow(t("drawer.kvDevice"), [acc.deviceName, acc.deviceId].filter(Boolean).join(" · ")));
@@ -3992,15 +5043,42 @@
     }, 210);
   }
 
+  function isCLIChannelAccount(acc) {
+    if (!acc) return false;
+    if (typeof acc.isCliChannel === "boolean") return acc.isCliChannel;
+    const authCh = String(acc.authChannel || "").trim().toLowerCase();
+    if (authCh.includes("cli")) return true;
+    const rev = String(acc.protocolRev || "").trim().toLowerCase();
+    if (rev.includes("cli")) return true;
+    const tch = String(acc.turingChannel || "").trim().toLowerCase();
+    if (tch && (tch === "cli" || tch.startsWith("cli-") || tch.startsWith("cli_") || tch.endsWith("-cli") || tch.endsWith("_cli"))) {
+      return true;
+    }
+    return false;
+  }
+
+  function formatChannelTag(acc) {
+    if (!acc) return "CLI";
+    const parts = [];
+    if (acc.authChannel) parts.push(acc.authChannel);
+    if (acc.protocolRev && !parts.includes(acc.protocolRev)) parts.push(acc.protocolRev);
+    if (!parts.length && acc.turingChannel) parts.push(acc.turingChannel);
+    return parts.length ? parts.join(" / ") : "CLI";
+  }
+
   function computeCreditsMetrics(credits) {
     if (!credits) return null;
     const size = Math.max(0, Number(credits.size || 0));
-    const used = Math.max(0, Number(credits.used || 0));
-    const remain = credits.remain != null ? Math.max(0, Number(credits.remain)) : Math.max(0, size - used);
+    const rawUsed = Math.max(0, Number(credits.used || 0));
+    const remain = credits.remain != null ? Math.max(0, Number(credits.remain)) : Math.max(0, size - rawUsed);
     const hasTotal = size > 0;
+    const used = hasTotal && rawUsed === 0 && remain < size
+      ? Math.max(0, Math.round((size - remain) * 100) / 100)
+      : rawUsed;
+    const hasUsed = hasTotal || rawUsed > 0;
     const pct = hasTotal ? Math.max(0, Math.min(100, (remain / size) * 100)) : 0;
     const tone = !hasTotal ? "" : (pct <= 10 ? "is-danger" : (pct <= 30 ? "is-warning" : ""));
-    return { remain, used, size, hasTotal, pct, tone };
+    return { remain, used, size, hasTotal, hasUsed, pct, tone };
   }
 
   /* Custom Select Component (Progressive Enhancement over native <select>) */
@@ -4329,17 +5407,41 @@
     }, 170);
   }
 
-  function confirmDialog(title, message) {
+  function confirmDialog(title, message, opts = {}) {
     return new Promise((resolve) => {
       state.confirmResolve = resolve;
       $("#confirmTitle").textContent = title || t("common.confirmTitle");
       $("#confirmMessage").textContent = message;
+      const warnEl = $("#confirmWarning");
+      if (warnEl) {
+        const wTitle = opts.warningTitle || "";
+        const wBody = opts.warningBody || "";
+        if (wTitle || wBody) {
+          warnEl.className = "modal-warning" + (opts.dangerWarning ? " is-danger" : "");
+          warnEl.innerHTML =
+            (wTitle ? `<div class="modal-warning-title">${esc(wTitle)}</div>` : "") +
+            (wBody ? `<div class="modal-warning-body">${esc(wBody)}</div>` : "");
+          warnEl.hidden = false;
+        } else {
+          warnEl.innerHTML = "";
+          warnEl.hidden = true;
+        }
+      }
+      const okBtn = $("#confirmOkBtn");
+      if (okBtn) okBtn.textContent = opts.confirmLabel || t("common.confirm");
       openModal("#confirmModal");
     });
   }
 
   function finishConfirm(ok) {
     closeModal("#confirmModal");
+    const warnEl = $("#confirmWarning");
+    if (warnEl) {
+      warnEl.innerHTML = "";
+      warnEl.hidden = true;
+    }
+    const okBtn = $("#confirmOkBtn");
+    if (okBtn) okBtn.textContent = t("common.confirm");
     const fn = state.confirmResolve;
     state.confirmResolve = null;
     if (fn) fn(ok);
@@ -4392,7 +5494,15 @@
       if (!menu) return;
       setMobileMenu(menu.hidden || !menu.classList.contains("is-open"));
     });
-    window.addEventListener("resize", updateDockIndicator);
+    window.addEventListener("resize", () => {
+      updateDockIndicator();
+      hideUsageTooltip();
+      if (state.view === "usage" && state.usageStats) {
+        const heroChart = $("#usageHeroChart");
+        if (heroChart) heroChart.innerHTML = buildUsageHeroSVG(state.usageStats.series, state.usageMetric);
+      }
+    });
+    window.addEventListener("scroll", hideUsageTooltip, true);
 
     document.addEventListener("visibilitychange", () => {
       if (!$("#appShell").hidden) {
@@ -4401,7 +5511,7 @@
         }
         syncOverviewAutoRefresh();
       }
-      if (state.view === "requests" && !$("#appShell").hidden) {
+      if (state.view === "usage" && state.usageViewTab === "requests" && !$("#appShell").hidden) {
         if (!document.hidden && state.logRefreshSec > 0) {
           loadRequests({ silent: true });
         }
@@ -4416,17 +5526,159 @@
     $$(".config-tab[data-config-tab]").forEach((b) =>
       b.addEventListener("click", () => setAccessTab(b.dataset.configTab))
     );
-    $$(".req-tab").forEach((b) =>
-      b.addEventListener("click", () => setReqTab(b.dataset.reqTab))
+
+    $$("[data-usage-view-tab]").forEach((b) =>
+      b.addEventListener("click", () => setUsageViewTab(b.dataset.usageViewTab))
     );
-    $$("[data-stats-range]").forEach((b) =>
+
+    /* Usage Analytics Controls */
+    $$("[data-usage-range]").forEach((b) =>
       b.addEventListener("click", () => {
-        state.statsRange = b.dataset.statsRange;
-        localStorage.setItem("ccp_stats_range", state.statsRange);
-        renderStats();
-        loadRequests({ silent: true });
+        state.usageRange = b.dataset.usageRange;
+        localStorage.setItem("ccp_usage_range", state.usageRange);
+        hideUsageTooltip();
+        renderUsage();
+        loadUsage({ silent: false });
       })
     );
+    $$("[data-usage-metric]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.usageMetric = b.dataset.usageMetric;
+        localStorage.setItem("ccp_usage_metric", state.usageMetric);
+        hideUsageTooltip();
+        renderUsage();
+      })
+    );
+    $$("[data-usage-rank-by]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.usageRankBy = b.dataset.usageRankBy;
+        if (state.usageStats) renderUsageAccountRank(state.usageStats);
+        $$("[data-usage-rank-by]").forEach((btn) => {
+          btn.classList.toggle("is-active", btn.dataset.usageRankBy === state.usageRankBy);
+        });
+      })
+    );
+    $("#btnUsageRankToggle")?.addEventListener("click", () => {
+      state.usageRankExpanded = !state.usageRankExpanded;
+      if (state.usageStats) renderUsageAccountRank(state.usageStats);
+    });
+    $("#usageAccountFilter")?.addEventListener("change", () => {
+      state.usageUID = $("#usageAccountFilter").value || "";
+      hideUsageTooltip();
+      loadUsage({ silent: false });
+    });
+    $("#usageModelFilter")?.addEventListener("change", () => {
+      state.usageModel = $("#usageModelFilter").value || "";
+      hideUsageTooltip();
+      loadUsage({ silent: false });
+    });
+    $("#btnUsageResetFilters")?.addEventListener("click", () => {
+      state.usageUID = "";
+      state.usageModel = "";
+      hideUsageTooltip();
+      loadUsage({ silent: false });
+    });
+    $("#btnRefreshUsage")?.addEventListener("click", async () => {
+      const btn = $("#btnRefreshUsage");
+      btn.classList.add("is-spinning");
+      btn.disabled = true;
+      await loadUsage({ silent: false });
+      setTimeout(() => {
+        btn.classList.remove("is-spinning");
+        btn.disabled = false;
+      }, 280);
+    });
+    $$(".usage-detail-tab").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.usageDetailTab = b.dataset.usageDetailTab;
+        localStorage.setItem("ccp_usage_detail_tab", state.usageDetailTab);
+        if (state.usageStats) renderUsageDetailTables(state.usageStats);
+      })
+    );
+    $("#usageDetailSearch")?.addEventListener("input", () => {
+      state.usageDetailSearch = $("#usageDetailSearch").value || "";
+      if (state.usageStats) renderUsageDetailTables(state.usageStats);
+    });
+    $("#usageDetailSort")?.addEventListener("change", () => {
+      state.usageDetailSort = $("#usageDetailSort").value || "tokens";
+      if (state.usageStats) renderUsageDetailTables(state.usageStats);
+    });
+    $("#viewUsage")?.addEventListener("click", (e) => {
+      const jumpBtn = e.target.closest("[data-usage-jump-logs]");
+      if (jumpBtn) {
+        const kw = jumpBtn.dataset.usageJumpLogs || "";
+        state.reqQuery = kw;
+        state.reqPage = 1;
+        const searchEl = $("#reqSearch");
+        if (searchEl) searchEl.value = kw;
+        setUsageViewTab("requests");
+        return;
+      }
+      const pickUidBtn = e.target.closest("[data-usage-pick-uid]");
+      if (pickUidBtn) {
+        const uid = pickUidBtn.dataset.usagePickUid;
+        state.usageUID = state.usageUID === uid ? "" : uid;
+        hideUsageTooltip();
+        loadUsage({ silent: false });
+        return;
+      }
+      const pickModBtn = e.target.closest("[data-usage-pick-model]");
+      if (pickModBtn) {
+        const mod = pickModBtn.dataset.usagePickModel;
+        state.usageModel = state.usageModel === mod ? "" : mod;
+        hideUsageTooltip();
+        loadUsage({ silent: false });
+        return;
+      }
+      if (e.target.closest("[data-stop-row]")) return;
+      const rowUid = e.target.closest("[data-usage-row-uid]");
+      if (rowUid) {
+        const uid = rowUid.dataset.usageRowUid;
+        if (state.accounts.some((a) => a.uid === uid)) {
+          openInspector(uid);
+        } else {
+          state.usageUID = state.usageUID === uid ? "" : uid;
+          loadUsage({ silent: false });
+        }
+        return;
+      }
+      const rowMod = e.target.closest("[data-usage-row-model]");
+      if (rowMod) {
+        const mod = rowMod.dataset.usageRowModel;
+        state.usageModel = state.usageModel === mod ? "" : mod;
+        loadUsage({ silent: false });
+      }
+    });
+    const heroChartWrap = $("#usageHeroChart");
+    if (heroChartWrap) {
+      const handleHeroPointer = (e) => {
+        const grp = e.target.closest("[data-bucket-idx]");
+        if (!grp || !state.usageStats || !Array.isArray(state.usageStats.series)) {
+          hideUsageTooltip();
+          return;
+        }
+        const idx = Number(grp.dataset.bucketIdx);
+        const bucket = state.usageStats.series[idx];
+        if (!bucket) return;
+        $$("#usageHeroChart .usage-bucket-group.is-active").forEach((g) => {
+          if (g !== grp) g.classList.remove("is-active");
+        });
+        grp.classList.add("is-active");
+        showUsageTooltip(bucket, e.clientX, e.clientY);
+      };
+      heroChartWrap.addEventListener("pointermove", handleHeroPointer);
+      heroChartWrap.addEventListener("pointerdown", handleHeroPointer);
+      heroChartWrap.addEventListener("pointerleave", hideUsageTooltip);
+    }
+    $("#btnDrawerOpenUsage")?.addEventListener("click", () => {
+      const uid = state.selectedUID;
+      if (!uid) return;
+      closeInspector();
+      state.usageUID = uid;
+      state.usageModel = "";
+      state.usageViewTab = "overview";
+      setView("usage");
+    });
 
     $("#accountSearch").addEventListener("input", renderAccounts);
     $("#filterStatus").addEventListener("change", renderAccounts);
@@ -4684,7 +5936,20 @@
 
     $("#btnFetchCredits").addEventListener("click", async () => {
       if (!state.selectedUID) return;
-      const confirmed = await confirmDialog(t("drawer.creditsBtn"), t("drawer.creditsConfirm"));
+      const acc = state.accounts.find((a) => a.uid === state.selectedUID);
+      const isCli = isCLIChannelAccount(acc);
+      const confirmed = isCli
+        ? await confirmDialog(
+          t("drawer.creditsCliWarnTitle"),
+          t("drawer.creditsCliConfirm"),
+          {
+            warningTitle: t("drawer.creditsCliBannerTitle", { channel: formatChannelTag(acc) }),
+            warningBody: t("drawer.creditsCliBannerBody"),
+            dangerWarning: true,
+            confirmLabel: t("drawer.creditsCliConfirmBtn"),
+          }
+        )
+        : await confirmDialog(t("drawer.creditsBtn"), t("drawer.creditsConfirm"));
       if (!confirmed) return;
       const btn = $("#btnFetchCredits");
       btn.disabled = true;
@@ -4832,9 +6097,11 @@
       state.requestsTotal = 0;
       state.requestsRetained = 0;
       state.reqPage = 1;
+      state.usageStats = null;
       state.logLastUpdatedAt = Date.now();
       renderRequests();
       renderLogRefreshUI();
+      loadUsage({ silent: true });
       refreshAll();
     });
 
@@ -5425,7 +6692,7 @@
 
     window.addEventListener("hashchange", () => {
       const v = (location.hash || "").replace("#", "");
-      if (["accounts", "requests", "access"].includes(v) && v !== state.view) setView(v);
+      if (["accounts", "usage", "requests", "access"].includes(v) && v !== state.view) setView(v);
     });
   }
 

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -38,6 +39,7 @@ var (
 	revokedRe   = regexp.MustCompile(`(?i)\brefresh[ _]token[ _]revoked\b`)
 	code12153Re = regexp.MustCompile(`\b12153\b`)
 	code11140Re = regexp.MustCompile(`"code"\s*:\s*"?(?:11140|11142|17271|17272|17273|17274|17275|17276)"?`)
+	code6021Re  = regexp.MustCompile(`"code"\s*:\s*"?6021"?`)
 	cnTZ        = time.FixedZone("CST", 8*3600)
 )
 
@@ -55,9 +57,10 @@ type runtimeState struct {
 	nextHeartbeat   int64
 	configFetchedAt int64
 	hbFailures      int
-	hbInFlight      bool
-	modelCooldowns map[string]int64
-	lastError      string
+	hbInFlight           bool
+	modelCooldowns       map[string]int64
+	modelCooldownStrikes map[string]int
+	lastError            string
 }
 
 type slotWaiter struct {
@@ -591,8 +594,24 @@ func (p *Pool) Import(accounts []*Account) (added, updated int, err error) {
 			if incoming.Note == "" {
 				incoming.Note = prev.Note
 			}
+			if incoming.AuthChannel == "" && prev.AuthChannel != "" {
+				incoming.AuthChannel = prev.AuthChannel
+			}
+			if incoming.TuringChannel == "" && prev.TuringChannel != "" {
+				incoming.TuringChannel = prev.TuringChannel
+			}
 			if incoming.Credits == nil {
 				incoming.Credits = prev.Credits
+			} else if incoming.Credits.Size == 0 && prev.Credits != nil && prev.Credits.Size > 0 {
+				// Only inherit previous total size if it came from a real FetchCredits update
+				// rather than a legacy import that fabricated Size == Remain.
+				if prev.Credits.UpdatedAt > prev.AddedAt && prev.Credits.UpdatedAt > prev.LastImportedAt && incoming.Credits.Remain <= prev.Credits.Size {
+					incoming.Credits.Size = prev.Credits.Size
+					incoming.Credits.Used = round2(prev.Credits.Size - incoming.Credits.Remain)
+					if !incoming.Credits.IsPaidUser && prev.Credits.IsPaidUser {
+						incoming.Credits.IsPaidUser = true
+					}
+				}
 			}
 			if prev.DeviceID != "" && incoming.DeviceID == "" {
 				incoming.DeviceID = prev.DeviceID
@@ -1275,6 +1294,7 @@ func (p *Pool) NoteSuccess(uid, model string) {
 	rt.lastErrorAt = 0
 	if model != "" {
 		delete(rt.modelCooldowns, model)
+		delete(rt.modelCooldownStrikes, model)
 	}
 	shouldPersist := rt.lastPersistAt == 0 || now-rt.lastPersistAt >= 60
 	if shouldPersist {
@@ -1291,23 +1311,112 @@ func (p *Pool) NoteSuccess(uid, model string) {
 	}
 }
 
+const (
+	cooldownBaseSeconds = 30
+	cooldownMaxSeconds  = 600
+	cooldownMinSeconds  = 5
+)
+
 func (p *Pool) NoteModelCooldown(uid, model string, wait time.Duration, reason string) {
-	if wait <= 0 {
-		wait = 60 * time.Second
+	p.NoteModelCooldownWithBackoff(uid, model, wait, wait > 0, reason)
+}
+
+// NoteModelCooldownWithBackoff cools down a single (account, model) pair.
+// When upstream supplies Retry-After, it is honored verbatim (capped by the caller).
+// Otherwise exponential backoff (30s -> 60s -> 120s -> ... -> 600s) with ±20% jitter is applied.
+func (p *Pool) NoteModelCooldownWithBackoff(uid, model string, retryAfter time.Duration, hasRetryAfter bool, reason string) {
+	rt := p.ensureRuntime(uid)
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.modelCooldowns == nil {
+		rt.modelCooldowns = make(map[string]int64)
 	}
+	if rt.modelCooldownStrikes == nil {
+		rt.modelCooldownStrikes = make(map[string]int)
+	}
+
+	var wait time.Duration
+	if model != "" {
+		rt.modelCooldownStrikes[model]++
+	}
+	if hasRetryAfter && retryAfter > 0 {
+		wait = retryAfter
+	} else {
+		strikes := 1
+		if model != "" {
+			strikes = rt.modelCooldownStrikes[model]
+		}
+		wait = cooldownBackoffDuration(strikes, rand.Float64())
+	}
+
 	now := time.Now().Unix()
 	until := now + int64(wait/time.Second)
 	if wait%time.Second != 0 {
 		until++
 	}
-	rt := p.ensureRuntime(uid)
-	rt.mu.Lock()
-	defer rt.mu.Unlock()
 	if model != "" && until > rt.modelCooldowns[model] {
 		rt.modelCooldowns[model] = until
 	}
 	rt.lastError = truncate(reason, 200)
 	rt.lastErrorAt = now
+}
+
+func cooldownBackoffDuration(strikes int, jitterSample float64) time.Duration {
+	if strikes < 1 {
+		strikes = 1
+	}
+	shift := strikes - 1
+	if shift > 6 {
+		shift = 6
+	}
+	sec := float64(cooldownBaseSeconds) * float64(int(1)<<uint(shift))
+	if sec > cooldownMaxSeconds {
+		sec = cooldownMaxSeconds
+	}
+	// ±20% jitter to avoid synchronized wake-ups across accounts.
+	factor := 0.8 + jitterSample*0.4
+	sec *= factor
+	if sec < cooldownMinSeconds {
+		sec = cooldownMinSeconds
+	}
+	return time.Duration(sec * float64(time.Second))
+}
+
+// MinModelCooldownRemaining returns the shortest remaining cooldown (in seconds)
+// among enabled, non-banned, non-revoked accounts in realm for model.
+// Returns 0 if no eligible account is currently cooling for that model.
+func (p *Pool) MinModelCooldownRemaining(realm, model string) int64 {
+	r := strings.ToLower(strings.TrimSpace(realm))
+	if model == "" {
+		return 0
+	}
+	now := time.Now().Unix()
+	var minRem int64
+
+	p.mu.RLock()
+	for uid, a := range p.accounts {
+		if a == nil || a.Realm != r || !a.Enabled || a.Banned || a.RefreshRevoked || a.AccessToken == "" {
+			continue
+		}
+		rt := p.runtime[uid]
+		if rt == nil {
+			continue
+		}
+		rt.mu.Lock()
+		until := rt.modelCooldowns[model]
+		balUntil := rt.balanceUntil
+		rt.mu.Unlock()
+		if balUntil > now {
+			continue
+		}
+		if rem := until - now; rem > 0 {
+			if minRem == 0 || rem < minRem {
+				minRem = rem
+			}
+		}
+	}
+	p.mu.RUnlock()
+	return minRem
 }
 
 func nextCN4AM() int64 {
@@ -1386,6 +1495,17 @@ func IsChannelError(status int, body string) bool {
 	return strings.Contains(low, "11-128") || strings.Contains(low, "unapproved channel")
 }
 
+// IsQueueFullBody reports whether upstream returned a cluster-level inference queue
+// saturation error (HTTP 429/503 with code 6021 or queue.full). Rotating accounts
+// cannot fix it and would otherwise cool down the entire healthy pool.
+func IsQueueFullBody(status int, body string) bool {
+	if status != http.StatusTooManyRequests && status != http.StatusServiceUnavailable {
+		return false
+	}
+	low := strings.ToLower(body)
+	return code6021Re.MatchString(body) || strings.Contains(low, "queue.full")
+}
+
 func isRevocationError(status int, body string) string {
 	if status != http.StatusBadRequest && status != http.StatusUnauthorized {
 		return ""
@@ -1431,10 +1551,11 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 	}
 
 	cfg := p.cfg.Snapshot()
-	devTok, _, devPlat := p.ResolveDeviceTokenWithPlatformContext(ctx, a)
+	devTok, devSrc, devPlat := p.ResolveDeviceTokenWithPlatformContext(ctx, a)
 	if devTok == "" && strings.ToLower(strings.TrimSpace(a.Realm)) != "intl" {
 		return nil, ErrMissingDeviceToken
 	}
+	dtDiag := fmt.Sprintf("%s %s", devSrc, DeviceTokenFingerprint(devTok))
 	effPlat, effOS := protocol.AlignPlatformForDeviceToken(a.ClientPlatform, a.OS, devPlat, devTok != "")
 	url := protocol.RefreshBase(a.Realm, a.Domain, cfg.CNChatUpstream) + protocol.RefreshPath
 	hdr := protocol.BuildRefreshHeaders(protocol.RefreshHeaderParams{
@@ -1478,7 +1599,7 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 			}
 			p.mu.Unlock()
 			p.NoteError(uid, reason)
-			return nil, fmt.Errorf("%w (%s)", ErrRevoked, reason)
+			return nil, fmt.Errorf("%w (%s | dt=%s)", ErrRevoked, reason, dtDiag)
 		}
 		msg := fmt.Sprintf("HTTP %d: %s", resp.StatusCode, truncate(string(raw), 180))
 		p.NoteError(uid, "刷新失败: "+msg)
@@ -1613,11 +1734,17 @@ func (p *Pool) FetchCredits(ctx context.Context, uid string) (*CreditSummary, er
 		Code int    `json:"code"`
 		Msg  string `json:"msg"`
 		Data struct {
-			IsPaidUser bool `json:"IsPaidUser"`
-			Packages   []struct {
-				CycleTotalCapacity  float64 `json:"CycleTotalCapacity"`
-				CycleUsedCapacity   float64 `json:"CycleUsedCapacity"`
-				CycleRemainCapacity float64 `json:"CycleRemainCapacity"`
+			IsPaidUser   bool      `json:"IsPaidUser"`
+			TotalCredits flexFloat `json:"TotalCredits"`
+			Packages     []struct {
+				CycleTotalCapacity  flexFloat `json:"CycleTotalCapacity"`
+				TotalCapacity       flexFloat `json:"TotalCapacity"`
+				Total               flexFloat `json:"Total"`
+				CycleUsedCapacity   flexFloat `json:"CycleUsedCapacity"`
+				UsedCapacity        flexFloat `json:"UsedCapacity"`
+				Used                flexFloat `json:"Used"`
+				CycleRemainCapacity flexFloat `json:"CycleRemainCapacity"`
+				RemainCapacity      flexFloat `json:"RemainCapacity"`
 			} `json:"Packages"`
 		} `json:"data"`
 	}
@@ -1629,9 +1756,31 @@ func (p *Pool) FetchCredits(ctx context.Context, uid string) (*CreditSummary, er
 	}
 	var total, used, remain float64
 	for _, pkg := range envelope.Data.Packages {
-		total += pkg.CycleTotalCapacity
-		used += pkg.CycleUsedCapacity
-		remain += pkg.CycleRemainCapacity
+		tVal, hasT := firstFlexFloat(pkg.CycleTotalCapacity, pkg.TotalCapacity, pkg.Total)
+		uVal, hasU := firstFlexFloat(pkg.CycleUsedCapacity, pkg.UsedCapacity, pkg.Used)
+		rVal, hasR := firstFlexFloat(pkg.CycleRemainCapacity, pkg.RemainCapacity)
+		if !hasR && hasT && tVal > 0 {
+			if uVal < tVal {
+				rVal = tVal - uVal
+			} else {
+				rVal = 0
+			}
+		}
+		if !hasU && hasT && tVal > 0 {
+			if rVal < tVal {
+				uVal = tVal - rVal
+			} else {
+				uVal = 0
+			}
+		}
+		total += tVal
+		used += uVal
+		remain += rVal
+	}
+	if len(envelope.Data.Packages) == 0 && envelope.Data.TotalCredits.set {
+		total = envelope.Data.TotalCredits.val
+		remain = envelope.Data.TotalCredits.val
+		used = 0
 	}
 	summary := &CreditSummary{
 		Remain:     round2(remain),
@@ -1674,8 +1823,8 @@ func (p *Pool) Views() []AccountView {
 		if list[i].Realm != list[j].Realm {
 			return list[i].Realm < list[j].Realm
 		}
-		if list[i].Priority != list[j].Priority {
-			return list[i].Priority > list[j].Priority
+		if list[i].AddedAt != list[j].AddedAt {
+			return list[i].AddedAt < list[j].AddedAt
 		}
 		return list[i].UID < list[j].UID
 	})
@@ -1759,6 +1908,9 @@ func (p *Pool) Views() []AccountView {
 			ClientPlatform:    protocol.NormalizePlatform(a.ClientPlatform),
 			ClientProduct:     fallbackStr(a.ClientProduct, protocol.ClientProduct),
 			AuthRefreshSource: fallbackStr(a.AuthRefreshSource, "plugin"),
+			AuthChannel:       a.AuthChannel,
+			TuringChannel:     a.TuringChannel,
+			IsCLIChannel:      a.IsCLIChannel(),
 			OS:                fallbackStr(a.OS, "linux"),
 			Arch:              fallbackStr(a.Arch, "x64"),
 			ProtocolRev:       a.ProtocolRev,
@@ -1820,6 +1972,50 @@ func readResponseBody(resp *http.Response, limit int64) ([]byte, error) {
 		}
 	}
 	return io.ReadAll(io.LimitReader(reader, limit))
+}
+
+type flexFloat struct {
+	val float64
+	set bool
+}
+
+func (f *flexFloat) UnmarshalJSON(data []byte) error {
+	s := strings.TrimSpace(string(data))
+	if s == "" || s == "null" {
+		*f = flexFloat{}
+		return nil
+	}
+	if strings.HasPrefix(s, `"`) {
+		var str string
+		if err := json.Unmarshal(data, &str); err != nil {
+			return err
+		}
+		if v, ok := parseNonNegFloat(str); ok {
+			*f = flexFloat{val: v, set: true}
+		} else {
+			*f = flexFloat{}
+		}
+		return nil
+	}
+	var num json.Number
+	if err := json.Unmarshal(data, &num); err != nil {
+		return err
+	}
+	if v, ok := parseNonNegFloat(num); ok {
+		*f = flexFloat{val: v, set: true}
+	} else {
+		*f = flexFloat{}
+	}
+	return nil
+}
+
+func firstFlexFloat(vals ...flexFloat) (float64, bool) {
+	for _, v := range vals {
+		if v.set {
+			return v.val, true
+		}
+	}
+	return 0, false
 }
 
 func round2(v float64) float64 {

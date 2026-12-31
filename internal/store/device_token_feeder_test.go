@@ -221,9 +221,43 @@ func TestDeviceTokenHTTPFeederAuthAndJSON(t *testing.T) {
 	}
 }
 
+func TestDeviceTokenUIDScopedFeederStatusAndTest(t *testing.T) {
+	var sawUID atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("uid") != "u-direct" {
+			http.NotFound(w, r)
+			return
+		}
+		sawUID.Store(true)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"token":"v3:uid-scoped-token-777","updatedAt":1800000000}`))
+	}))
+	defer srv.Close()
+
+	pool, cfg, _ := newFeederPool(t)
+	feeders := []config.DeviceTokenFeeder{
+		{Name: "uid-scoped", URL: srv.URL + "/api/dt/token", UIDs: []string{"u-direct"}},
+	}
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{DeviceTokenFeeders: &feeders}); err != nil {
+		t.Fatalf("update settings: %v", err)
+	}
+	tok, src := pool.ResolveDeviceToken(&Account{UID: "u-direct", Realm: "cn"})
+	if tok != "v3:uid-scoped-token-777" || src != "feeder:uid-scoped" {
+		t.Fatalf("uid feeder got (%q,%q)", tok, src)
+	}
+	st := pool.DeviceTokenStatus()
+	if len(st.Feeders) != 1 || !st.Feeders[0].Ready || st.Feeders[0].Length != len(tok) {
+		t.Fatalf("uid feeder status was not aggregated from account cache: %+v", st.Feeders)
+	}
+	ts := pool.TestFeeder(feeders[0])
+	if !ts.Ready || ts.Error != "" || !sawUID.Load() {
+		t.Fatalf("explicit feeder test did not use bound UID: %+v", ts)
+	}
+}
+
 func TestDeviceTokenHTTPFeederUpdatedAtAndExpiry(t *testing.T) {
-	if DeviceTokenStaleSeconds != 240 {
-		t.Fatalf("expected DeviceTokenStaleSeconds=240, got %d", DeviceTokenStaleSeconds)
+	if DeviceTokenStaleSeconds != 360 {
+		t.Fatalf("expected DeviceTokenStaleSeconds=360, got %d", DeviceTokenStaleSeconds)
 	}
 	var failReq atomic.Bool
 	var issuedAt atomic.Int64
@@ -260,28 +294,28 @@ func TestDeviceTokenHTTPFeederUpdatedAtAndExpiry(t *testing.T) {
 		t.Fatalf("expected updatedAt=%d, got %d", issuedAt.Load(), st.UpdatedAt)
 	}
 
-	// Transient failure at 200s post-issuance (<=240s): keeps token, surfaces error.
+	// Transient failure at 320s post-issuance (<=360s): keeps token, surfaces error.
 	failReq.Store(true)
-	cur = cur.Add(190 * time.Second) // age = 200s
+	cur = cur.Add(310 * time.Second) // age = 320s
 	tok, _ = pool.ResolveDeviceToken(&Account{UID: "u-1", Realm: "cn"})
 	if tok != "v3:fresh-token-abc" {
-		t.Fatalf("expected token kept within 240s grace window, got %q", tok)
+		t.Fatalf("expected token kept within 360s grace window, got %q", tok)
 	}
 	st = pool.DeviceTokenStatus()
 	if len(st.Feeders) != 1 || st.Feeders[0].Error == "" {
 		t.Fatalf("expected error surfaced during transient outage, got %+v", st.Feeders)
 	}
 
-	// Failure past 240s post-issuance: drops expired token immediately and stays pinned.
-	cur = cur.Add(70 * time.Second) // age = 270s
+	// Failure past 360s post-issuance: drops expired token immediately and stays pinned.
+	cur = cur.Add(70 * time.Second) // age = 390s
 	tok, src = pool.ResolveDeviceToken(&Account{UID: "u-1", Realm: "cn"})
 	if tok != "" || src != "feeder_unavailable:sealos-1" {
-		t.Fatalf("expected expired token dropped past 240s, got (%q,%q)", tok, src)
+		t.Fatalf("expected expired token dropped past 360s, got (%q,%q)", tok, src)
 	}
 
-	// Server recovers but keeps returning a stuck old updatedAt (>240s): must reject.
+	// Server recovers but keeps returning a stuck old updatedAt (>360s): must reject.
 	failReq.Store(false)
-	issuedAt.Store(cur.Unix() - 250)
+	issuedAt.Store(cur.Unix() - 370)
 	ts := pool.TestFeeder(feeders[0])
 	if ts.Ready || !strings.Contains(ts.Error, "过期") {
 		t.Fatalf("expected stale remote updatedAt rejected, got %+v", ts)
@@ -332,18 +366,18 @@ func TestDeviceTokenDirectAccountLinkSendsUIDCachesPerUIDAndMapsErrors(t *testin
 		t.Fatalf("direct /api/dt/ link should not append fresh=1, got %q", gotFresh)
 	}
 
-	// Within 180s, same UID reuses its own cached token to avoid hammering upstream feeders
-	cur = cur.Add(90 * time.Second)
+	// Within 300s, same UID reuses its own cached token to avoid hammering upstream feeders
+	cur = cur.Add(240 * time.Second)
 	tokCached, _ := pool.ResolveDeviceToken(&Account{UID: "uid-1", Realm: "cn"})
 	if tokCached != "v3:direct-1-xyz" || hits.Load() != 1 {
-		t.Fatalf("expected same-UID cache reuse within 180s, got tok=%q hits=%d", tokCached, hits.Load())
+		t.Fatalf("expected same-UID cache reuse within 300s, got tok=%q hits=%d", tokCached, hits.Load())
 	}
 
-	// After 181s, fetches a fresh token
-	cur = cur.Add(91 * time.Second)
+	// After 301s, fetches a fresh token
+	cur = cur.Add(61 * time.Second)
 	tok2, _ := pool.ResolveDeviceToken(&Account{UID: "uid-1", Realm: "cn"})
 	if tok2 != "v3:direct-2-xyz" || hits.Load() != 2 {
-		t.Fatalf("expected refresh after 180s on /api/dt/ link, got tok2=%q hits=%d", tok2, hits.Load())
+		t.Fatalf("expected refresh after 300s on /api/dt/ link, got tok2=%q hits=%d", tok2, hits.Load())
 	}
 
 	// 403 and 429 produce clear error messages

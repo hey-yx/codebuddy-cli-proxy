@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -263,9 +264,26 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				tried[acc.UID] = true
 				continue
 			}
+			if store.IsQueueFullBody(resp.StatusCode, errText) {
+				release()
+				s.recordRequest(RequestLog{
+					Model:       upstreamModel,
+					Realm:       realm,
+					UID:         acc.UID,
+					AccountName: acc.Nickname,
+					Status:      http.StatusServiceUnavailable,
+					LatencyMs:   time.Since(start).Milliseconds(),
+					QueueWaitMs: totalQueueWaitMs,
+					Stream:      clientStream,
+					Error:       fmt.Sprintf("上游队列满载 (6021)，已停手不冷却账号: %s", shortErr(errText)),
+				})
+				w.Header().Set("Retry-After", "5")
+				writeJSONError(w, http.StatusServiceUnavailable, "upstream_busy", fmt.Sprintf("上游模型推理队列已满，请稍后重试: %s", shortErr(errText)))
+				return
+			}
 			if resp.StatusCode == http.StatusTooManyRequests {
-				wait := parseRetryAfter(resp.Header.Get("Retry-After"))
-				s.pool.NoteModelCooldown(acc.UID, upstreamModel, wait, errText)
+				wait, hasRetryAfter := parseRetryAfter(resp.Header.Get("Retry-After"))
+				s.pool.NoteModelCooldownWithBackoff(acc.UID, upstreamModel, wait, hasRetryAfter, errText)
 				release()
 				tried[acc.UID] = true
 				continue
@@ -364,6 +382,19 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	if lastErr == "" {
 		lastErr = "没有可用账号"
 	}
+	if lastStatus == http.StatusTooManyRequests {
+		if lastErrCode == "service_unavailable" {
+			lastErrCode = "rate_limit_exceeded"
+		}
+		if retryAfterSec <= 0 {
+			if rem := s.pool.MinModelCooldownRemaining(realm, upstreamModel); rem > 0 {
+				if rem > 120 {
+					rem = 120
+				}
+				retryAfterSec = int(rem)
+			}
+		}
+	}
 	if retryAfterSec > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(retryAfterSec))
 	}
@@ -428,9 +459,12 @@ func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverr
 		return nil, msgID, err
 	}
 	url := protocol.UpstreamBase(acc.Realm, cnOverride) + protocol.ChatPath
-	devTok, _, devPlat := s.pool.ResolveDeviceTokenWithPlatformContext(ctx, acc)
+	devTok, devSrc, devPlat := s.pool.ResolveDeviceTokenWithPlatformContext(ctx, acc)
 	if devTok == "" && strings.ToLower(strings.TrimSpace(acc.Realm)) != "intl" {
 		return nil, msgID, store.ErrMissingDeviceToken
+	}
+	if devTok != "" {
+		log.Printf("[device-token] chat uid=%s src=%s %s plat=%s", acc.UID, devSrc, store.DeviceTokenFingerprint(devTok), devPlat)
 	}
 	effPlat, effOS := protocol.AlignPlatformForDeviceToken(acc.ClientPlatform, acc.OS, devPlat, devTok != "")
 	hdr := protocol.BuildChatHeaders(protocol.ChatHeaderParams{
@@ -918,18 +952,31 @@ func deriveSessionKey(r *http.Request, payload map[string]any) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-func parseRetryAfter(val string) time.Duration {
+func parseRetryAfter(val string) (time.Duration, bool) {
 	s := strings.TrimSpace(val)
 	if s == "" {
-		return 60 * time.Second
+		return 0, false
 	}
-	if sec, err := strconv.Atoi(s); err == nil && sec > 0 {
+	if sec, err := strconv.Atoi(s); err == nil {
+		if sec <= 0 {
+			return 0, false
+		}
 		if sec > 3600 {
 			sec = 3600
 		}
-		return time.Duration(sec) * time.Second
+		return time.Duration(sec) * time.Second, true
 	}
-	return 60 * time.Second
+	if t, err := http.ParseTime(s); err == nil {
+		d := time.Until(t)
+		if d <= 0 {
+			return 0, false
+		}
+		if d > 3600*time.Second {
+			d = 3600 * time.Second
+		}
+		return d, true
+	}
+	return 0, false
 }
 
 func shortErr(s string) string {

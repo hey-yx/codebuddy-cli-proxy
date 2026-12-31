@@ -37,15 +37,15 @@ go build -o codebuddy-cli-proxy .
 ./codebuddy-cli-proxy --addr 127.0.0.1:8790 --data-dir ./data
 ```
 
-### Local Development (Hot Reload)
+### One-Command Start
 
 ```bash
-./scripts/dev.sh
+./scripts/start.sh
 ```
 
-- Automatically looks up `air` in `PATH` or `$(go env GOPATH)/bin/air`, and runs `go install github.com/air-verse/air@latest` if missing (without modifying `go.mod`).
-- Editing `.go` / `.mjs` files automatically rebuilds and restarts the backend; frontend assets are served directly from disk via `--web-dir ./web`, so refresh the browser after editing files under `web/`.
-- Override listen address and data directory via `DEV_ADDR` and `DEV_DATA_DIR` (defaults: `127.0.0.1:8790` / `./data`).
+- Automatically builds `./bin/codebuddy-cli-proxy` on first run (or when `REBUILD=1` is set), then runs in the foreground (press `Ctrl+C` to stop).
+- Exits immediately with a message if the target port is already in use, preventing duplicate instances.
+- Override listen address and data directory via `CCP_LISTEN_ADDR` and `CCP_DATA_DIR` (defaults: `127.0.0.1:8790` / `./data`).
 
 - Console: `http://127.0.0.1:8790/` (initial default password is `admin`; the auto-generated initial API key is printed in startup logs)
 - OpenAI API: `http://127.0.0.1:8790/v1` (supports `GET /v1/models`, `POST /v1/chat/completions` streaming/non-streaming + Tool Call + reasoning content)

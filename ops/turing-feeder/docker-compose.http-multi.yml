@@ -19,7 +19,7 @@ services:
       - "127.0.0.1:18790:18790"
     environment:
       TZ: Asia/Shanghai
-      REFRESH_INTERVAL_SECONDS: "180"
+      REFRESH_INTERVAL_SECONDS: "300"
       VENDOR_DIR: /opt/turing-vendor
       OUTPUT_DIR: /turing-token
       WINE_PROFILES: "1,2,3"

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"codebuddy-cli-proxy/internal/config"
+	"codebuddy-cli-proxy/internal/protocol"
 )
 
 const testJWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1aWRfMSIsImV4cCI6MTk5OTk5OTk5OX0.sig"
@@ -477,9 +478,9 @@ func TestPoolPriorityScheduling(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Views sorted by Priority DESC, UID ASC.
+	// Views keep a stable order (Realm ASC, AddedAt ASC, UID ASC) so editing priority does not reorder rows.
 	views := p.Views()
-	wantOrder := []string{"b-high1", "c-high2", "a-low", "d-neg"}
+	wantOrder := []string{"a-low", "b-high1", "c-high2", "d-neg"}
 	for i, w := range wantOrder {
 		if views[i].UID != w {
 			t.Fatalf("views[%d] = %s, want %s", i, views[i].UID, w)
@@ -823,5 +824,315 @@ func TestRoundRobinPrefersLeastInflight(t *testing.T) {
 	defer r2()
 	if a1.UID == a2.UID {
 		t.Fatalf("expected round_robin to pick distinct idle accounts, both got %s", a1.UID)
+	}
+}
+
+func TestIsQueueFullBodyAndCooldownBackoff(t *testing.T) {
+	if !IsQueueFullBody(http.StatusTooManyRequests, `{"code":6021,"msg":"queue.full.title"}`) {
+		t.Fatalf("expected 429/6021 to be detected as queue full")
+	}
+	if !IsQueueFullBody(http.StatusTooManyRequests, `{"code":"6021","msg":"busy"}`) {
+		t.Fatalf("expected 429 string code 6021 to be detected as queue full")
+	}
+	if !IsQueueFullBody(http.StatusServiceUnavailable, `{"msg":"queue.full"}`) {
+		t.Fatalf("expected 503 queue.full to be detected as queue full")
+	}
+	if IsQueueFullBody(http.StatusTooManyRequests, `{"code":429,"msg":"rate limit exceeded"}`) {
+		t.Fatalf("regular 429 must not match IsQueueFullBody")
+	}
+	if IsQueueFullBody(http.StatusBadRequest, `{"code":6021}`) {
+		t.Fatalf("400 must not match IsQueueFullBody")
+	}
+
+	// Verify exponential backoff curve (with midpoint jitter 0.5 -> factor 1.0).
+	cases := []struct {
+		strikes int
+		want    time.Duration
+	}{
+		{1, 30 * time.Second},
+		{2, 60 * time.Second},
+		{3, 120 * time.Second},
+		{4, 240 * time.Second},
+		{5, 480 * time.Second},
+		{6, 600 * time.Second},
+		{10, 600 * time.Second},
+	}
+	for _, tc := range cases {
+		if got := cooldownBackoffDuration(tc.strikes, 0.5); got != tc.want {
+			t.Fatalf("strikes=%d midpoint backoff = %v, want %v", tc.strikes, got, tc.want)
+		}
+	}
+	// Verify ±20% jitter bounds.
+	if lo := cooldownBackoffDuration(1, 0.0); lo != 24*time.Second {
+		t.Fatalf("expected lower jitter bound 24s, got %v", lo)
+	}
+	if hi := cooldownBackoffDuration(1, 1.0); hi != 36*time.Second {
+		t.Fatalf("expected upper jitter bound 36s, got %v", hi)
+	}
+
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exp := time.Now().Unix() + 3600
+	if _, _, err := p.Import([]*Account{
+		{UID: "cd1", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: exp, ClientPlatform: "linux"},
+		{UID: "cd2", Realm: "cn", AccessToken: testJWT, Enabled: true, ExpiresAt: exp, ClientPlatform: "linux"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Explicit Retry-After is honored verbatim.
+	p.NoteModelCooldownWithBackoff("cd1", "m", 45*time.Second, true, "429")
+	p.NoteModelCooldownWithBackoff("cd2", "m", 15*time.Second, true, "429")
+	if rem := p.MinModelCooldownRemaining("cn", "m"); rem < 13 || rem > 16 {
+		t.Fatalf("expected shortest remaining cooldown ~15s, got %ds", rem)
+	}
+
+	// NoteSuccess clears strikes and cooldown for that model.
+	p.NoteSuccess("cd1", "m")
+	rt := p.ensureRuntime("cd1")
+	rt.mu.Lock()
+	s := rt.modelCooldownStrikes["m"]
+	_, stillCooling := rt.modelCooldowns["m"]
+	rt.mu.Unlock()
+	if s != 0 || stillCooling {
+		t.Fatalf("NoteSuccess must clear strikes and cooldown, got strikes=%d cooling=%v", s, stillCooling)
+	}
+}
+
+func TestParseImportPayloadCreditsAndChannel(t *testing.T) {
+	payload := []byte(`[
+		{
+			"uid": "only-rem",
+			"realm": "cn",
+			"accessToken": "` + testJWT + `",
+			"platform": "CLI",
+			"creditsRemain": 420.5
+		},
+		{
+			"uid": "rem-total",
+			"realm": "cn",
+			"accessToken": "` + testJWT + `",
+			"platform": "WorkBuddy",
+			"creditsRemain": 1800,
+			"creditsTotal": 2500
+		},
+		{
+			"uid": "nested-credits",
+			"realm": "cn",
+			"accessToken": "` + testJWT + `",
+			"platform": "linux",
+			"protocolRev": "cli-clean-v4",
+			"credits": {"remain": "300.25", "used": "199.75", "total": "500", "isPaidUser": true}
+		},
+		{
+			"uid": "rem-used",
+			"realm": "cn",
+			"accessToken": "` + testJWT + `",
+			"creditsRemain": 100,
+			"creditsUsed": 400
+		},
+		{
+			"uid": "total-used",
+			"realm": "cn",
+			"accessToken": "` + testJWT + `",
+			"creditsTotal": 1000,
+			"creditsUsed": 250
+		},
+		{
+			"uid": "bad-credits",
+			"realm": "cn",
+			"accessToken": "` + testJWT + `",
+			"creditsRemain": -5,
+			"creditsTotal": "NaN"
+		}
+	]`)
+	accs, _, err := ParseImportPayload(payload)
+	if err != nil {
+		t.Fatalf("ParseImportPayload failed: %v", err)
+	}
+	byUID := map[string]*Account{}
+	for _, a := range accs {
+		byUID[a.UID] = a
+	}
+
+	// Only creditsRemain must NOT fabricate Size == Remain.
+	a1 := byUID["only-rem"]
+	if a1.Credits == nil || a1.Credits.Remain != 420.5 || a1.Credits.Size != 0 || a1.Credits.Used != 0 {
+		t.Fatalf("only-rem credits mismatch: %+v", a1.Credits)
+	}
+	if a1.AuthChannel != "CLI" || !a1.IsCLIChannel() {
+		t.Fatalf("only-rem expected CLI channel, got authChannel=%q isCLI=%v", a1.AuthChannel, a1.IsCLIChannel())
+	}
+
+	// creditsRemain + creditsTotal derives Used.
+	a2 := byUID["rem-total"]
+	if a2.Credits == nil || a2.Credits.Remain != 1800 || a2.Credits.Size != 2500 || a2.Credits.Used != 700 {
+		t.Fatalf("rem-total credits mismatch: %+v", a2.Credits)
+	}
+	if a2.AuthChannel != "WorkBuddy" || a2.IsCLIChannel() {
+		t.Fatalf("rem-total expected WorkBuddy non-CLI channel, got authChannel=%q isCLI=%v", a2.AuthChannel, a2.IsCLIChannel())
+	}
+
+	// OS platform "linux" must not become AuthChannel; protocolRev cli-clean-v4 marks CLI.
+	a3 := byUID["nested-credits"]
+	if a3.Credits == nil || a3.Credits.Remain != 300.25 || a3.Credits.Used != 199.75 || a3.Credits.Size != 500 || !a3.Credits.IsPaidUser {
+		t.Fatalf("nested-credits mismatch: %+v", a3.Credits)
+	}
+	if a3.AuthChannel != "CLI" || !a3.IsCLIChannel() {
+		t.Fatalf("nested-credits expected CLI channel from protocolRev, got authChannel=%q isCLI=%v", a3.AuthChannel, a3.IsCLIChannel())
+	}
+
+	// creditsRemain + creditsUsed derives Size.
+	a4 := byUID["rem-used"]
+	if a4.Credits == nil || a4.Credits.Remain != 100 || a4.Credits.Used != 400 || a4.Credits.Size != 500 {
+		t.Fatalf("rem-used credits mismatch: %+v", a4.Credits)
+	}
+
+	// creditsTotal + creditsUsed derives Remain.
+	a5 := byUID["total-used"]
+	if a5.Credits == nil || a5.Credits.Remain != 750 || a5.Credits.Used != 250 || a5.Credits.Size != 1000 {
+		t.Fatalf("total-used credits mismatch: %+v", a5.Credits)
+	}
+
+	// Negative / NaN values are rejected.
+	a6 := byUID["bad-credits"]
+	if a6.Credits != nil {
+		t.Fatalf("bad-credits expected nil, got %+v", a6.Credits)
+	}
+}
+
+func TestImportCreditsMergePreservesLiveFetchTotal(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t0 := time.Now().Unix() - 100
+
+	// 1. Legacy import fabricated Size == Remain with UpdatedAt == AddedAt == LastImportedAt.
+	if _, _, err := p.Import([]*Account{{
+		UID:            "m-legacy",
+		Realm:          "cn",
+		AccessToken:    testJWT,
+		Enabled:        true,
+		ClientPlatform: "linux",
+		Credits:        &CreditSummary{Remain: 2000, Used: 0, Size: 2000, UpdatedAt: t0},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	p.accounts["m-legacy"].AddedAt = t0
+	p.accounts["m-legacy"].LastImportedAt = t0
+	p.mu.Unlock()
+
+	if _, _, err := p.Import([]*Account{{
+		UID:            "m-legacy",
+		Realm:          "cn",
+		AccessToken:    testJWT,
+		Enabled:        true,
+		ClientPlatform: "linux",
+		Credits:        &CreditSummary{Remain: 1500, Used: 0, Size: 0, UpdatedAt: t0 + 10},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	gotLegacy, _ := p.Get("m-legacy")
+	if gotLegacy.Credits == nil || gotLegacy.Credits.Size != 0 || gotLegacy.Credits.Remain != 1500 || gotLegacy.Credits.Used != 0 {
+		t.Fatalf("legacy fabricated size should not be inherited, got %+v", gotLegacy.Credits)
+	}
+
+	// 2. Real FetchCredits has UpdatedAt > AddedAt and LastImportedAt: inherit Size and recompute Used.
+	if _, _, err := p.Import([]*Account{{
+		UID:            "m-live",
+		Realm:          "cn",
+		AccessToken:    testJWT,
+		Enabled:        true,
+		ClientPlatform: "linux",
+		Credits:        &CreditSummary{Remain: 2000, Used: 500, Size: 2500, IsPaidUser: true, UpdatedAt: t0 + 50},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	p.accounts["m-live"].AddedAt = t0
+	p.accounts["m-live"].LastImportedAt = t0
+	p.mu.Unlock()
+
+	if _, _, err := p.Import([]*Account{{
+		UID:            "m-live",
+		Realm:          "cn",
+		AccessToken:    testJWT,
+		Enabled:        true,
+		ClientPlatform: "linux",
+		Credits:        &CreditSummary{Remain: 1800, Used: 0, Size: 0, UpdatedAt: t0 + 60},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	gotLive, _ := p.Get("m-live")
+	if gotLive.Credits == nil || gotLive.Credits.Size != 2500 || gotLive.Credits.Remain != 1800 || gotLive.Credits.Used != 700 || !gotLive.Credits.IsPaidUser {
+		t.Fatalf("live FetchCredits size should be preserved and Used recomputed, got %+v", gotLive.Credits)
+	}
+}
+
+func TestFetchCreditsParsesStringAndNumberCapacities(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != protocol.ResourceSummaryPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"code": 0,
+			"data": {
+				"IsPaidUser": true,
+				"Packages": [
+					{"CycleTotalCapacity": "500", "CycleRemainCapacity": "496.9"},
+					{"CycleTotalCapacity": 100, "CycleUsedCapacity": "25.5"}
+				]
+			}
+		}`))
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{
+		CNChatUpstream: &srv.URL,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.Import([]*Account{{
+		UID:            "str-cap",
+		Realm:          "cn",
+		AccessToken:    testJWT,
+		Enabled:        true,
+		ExpiresAt:      time.Now().Unix() + 3600,
+		ClientPlatform: "linux",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := p.FetchCredits(context.Background(), "str-cap")
+	if err != nil {
+		t.Fatalf("FetchCredits failed: %v", err)
+	}
+	if got.Size != 600 || got.Remain != 571.4 || got.Used != 28.6 || !got.IsPaidUser {
+		t.Fatalf("unexpected credits summary: %+v", got)
 	}
 }

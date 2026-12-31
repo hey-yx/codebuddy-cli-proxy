@@ -37,15 +37,15 @@ go build -o codebuddy-cli-proxy .
 ./codebuddy-cli-proxy --addr 127.0.0.1:8790 --data-dir ./data
 ```
 
-### 本地开发（前后端热更新）
+### 一键启动
 
 ```bash
-./scripts/dev.sh
+./scripts/start.sh
 ```
 
-- 自动查找 `PATH` 或 `$(go env GOPATH)/bin/air` 中的 `air`，未安装时自动执行 `go install github.com/air-verse/air@latest`（不污染 `go.mod`）。
-- 修改 `.go` / `.mjs` 文件会自动重编并重启后端；前端通过 `--web-dir ./web` 直接从磁盘读取，改 `web/` 下文件刷新浏览器即可生效。
-- 支持通过 `DEV_ADDR`、`DEV_DATA_DIR` 覆盖监听地址与数据目录（默认 `127.0.0.1:8790` / `./data`）。
+- 首次运行（或传入 `REBUILD=1`）时会自动编译 `./bin/codebuddy-cli-proxy`，随后在前台启动服务（按 `Ctrl+C` 停止）。
+- 若目标端口已被占用，会直接提示并退出，避免重复启动。
+- 支持通过 `CCP_LISTEN_ADDR`、`CCP_DATA_DIR` 覆盖监听地址与数据目录（默认 `127.0.0.1:8790` / `./data`）。
 
 - 控制台：`http://127.0.0.1:8790/`（首次默认密码 `admin`，启动日志打印自动生成的初始 API Key）
 - OpenAI API：`http://127.0.0.1:8790/v1`（支持 `GET /v1/models`、`POST /v1/chat/completions` 流式/非流式 + Tool Call + 推理内容）

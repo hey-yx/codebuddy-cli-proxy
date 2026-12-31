@@ -91,7 +91,7 @@ func TestBuildRefreshBillingAndSessionHeaders(t *testing.T) {
 	if rh.Get("X-Domain") != "www.codebuddy.cn" {
 		t.Fatalf("refresh X-Domain should preserve www.codebuddy.cn, got %q", rh.Get("X-Domain"))
 	}
-	if rh.Get("User-Agent") != "CodeBuddy/2.192.0 CLI/2.192.0" || rh.Get("X-Client-Platform") != "macos" || rh.Get("X-Device-Token-Error") != "-100005" {
+	if rh.Get("User-Agent") != "CLI/2.192.0" || rh.Get("X-Client-Platform") != "macos" || rh.Get("X-Device-Token-Error") != "-100005" {
 		t.Fatalf("bad macos refresh headers: %v", rh)
 	}
 	if rh.Get("Accept-Encoding") != "gzip" {
@@ -113,7 +113,7 @@ func TestBuildRefreshBillingAndSessionHeaders(t *testing.T) {
 	if bh.Get("X-Domain") != "www.codebuddy.cn" {
 		t.Fatalf("billing X-Domain should preserve www.codebuddy.cn, got %q", bh.Get("X-Domain"))
 	}
-	if bh.Get("User-Agent") != "CodeBuddy/2.192.0 CLI/2.192.0" || bh.Get("X-Client-Platform") != "linux" {
+	if bh.Get("User-Agent") != "CLI/2.192.0" || bh.Get("X-Client-Platform") != "linux" {
 		t.Fatalf("bad billing headers: %v", bh)
 	}
 	if bh.Get("Accept-Encoding") != "gzip" {

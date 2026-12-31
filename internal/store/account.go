@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -37,7 +38,8 @@ type Account struct {
 	DeviceToken       string                    `json:"deviceToken,omitempty"`
 	TuringChannel     string                    `json:"turingChannel,omitempty"`
 	TuringFeeder      *config.DeviceTokenFeeder `json:"-"`
-	ClientVersion     string         `json:"clientVersion,omitempty"`
+	AuthChannel       string                    `json:"authChannel,omitempty"`
+	ClientVersion     string                    `json:"clientVersion,omitempty"`
 	ClientPlatform    string         `json:"clientPlatform,omitempty"`
 	ClientProduct     string         `json:"clientProduct,omitempty"`
 	AuthRefreshSource string         `json:"authRefreshSource,omitempty"`
@@ -78,6 +80,9 @@ type AccountView struct {
 	ClientPlatform    string            `json:"clientPlatform"`
 	ClientProduct     string            `json:"clientProduct"`
 	AuthRefreshSource string            `json:"authRefreshSource"`
+	AuthChannel       string            `json:"authChannel,omitempty"`
+	TuringChannel     string            `json:"turingChannel,omitempty"`
+	IsCLIChannel      bool              `json:"isCliChannel,omitempty"`
 	OS                string            `json:"os"`
 	Arch              string            `json:"arch"`
 	ProtocolRev       string            `json:"protocolRev,omitempty"`
@@ -212,6 +217,293 @@ func pickFromLayers(layers []map[string]any, keys ...string) string {
 		}
 	}
 	return ""
+}
+
+func isCLIChannelToken(raw string) bool {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if s == "" {
+		return false
+	}
+	return s == "cli" ||
+		strings.HasPrefix(s, "cli-") ||
+		strings.HasPrefix(s, "cli_") ||
+		strings.HasSuffix(s, "-cli") ||
+		strings.HasSuffix(s, "_cli")
+}
+
+// IsCLIChannel reports whether the account originated from a CLI authorization/protocol channel.
+func (a *Account) IsCLIChannel() bool {
+	if a == nil {
+		return false
+	}
+	if strings.Contains(strings.ToLower(strings.TrimSpace(a.AuthChannel)), "cli") {
+		return true
+	}
+	if strings.Contains(strings.ToLower(strings.TrimSpace(a.ProtocolRev)), "cli") {
+		return true
+	}
+	return isCLIChannelToken(a.TuringChannel)
+}
+
+func isOSPlatformName(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "linux", "darwin", "macos", "mac", "osx", "win32", "windows", "win", "unix":
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeAuthChannel(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	switch strings.ToLower(s) {
+	case "cli", "codebuddy-cli", "workbuddy-cli":
+		return "CLI"
+	case "workbuddy", "workbuddy-desktop", "desktop":
+		return "WorkBuddy"
+	default:
+		return s
+	}
+}
+
+func parseAuthChannel(layers []map[string]any, protocolRev string) string {
+	if s := pickFromLayers(
+		layers,
+		"authChannel", "auth_channel",
+		"oauthPlatform", "oauth_platform",
+		"loginChannel", "login_channel",
+		"sourceChannel", "source_channel",
+		"ideType", "ide_type",
+		"channel",
+	); s != "" {
+		return normalizeAuthChannel(s)
+	}
+	if s := pickFromLayers(layers, "platform"); s != "" && !isOSPlatformName(s) {
+		return normalizeAuthChannel(s)
+	}
+	if strings.Contains(strings.ToLower(strings.TrimSpace(protocolRev)), "cli") {
+		return "CLI"
+	}
+	if ua := strings.ToLower(strings.TrimSpace(pickFromLayers(layers, "authUserAgent", "auth_user_agent"))); strings.HasPrefix(ua, "cli/") {
+		return "CLI"
+	}
+	return ""
+}
+
+func parseNonNegFloat(raw any) (float64, bool) {
+	if raw == nil {
+		return 0, false
+	}
+	var f float64
+	switch v := raw.(type) {
+	case float64:
+		f = v
+	case float32:
+		f = float64(v)
+	case int:
+		f = float64(v)
+	case int64:
+		f = float64(v)
+	case uint:
+		f = float64(v)
+	case uint64:
+		f = float64(v)
+	case json.Number:
+		parsed, err := v.Float64()
+		if err != nil {
+			return 0, false
+		}
+		f = parsed
+	case string:
+		s := strings.TrimSpace(v)
+		if s == "" {
+			return 0, false
+		}
+		parsed, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			return 0, false
+		}
+		f = parsed
+	default:
+		return 0, false
+	}
+	if math.IsNaN(f) || math.IsInf(f, 0) || f < 0 {
+		return 0, false
+	}
+	return f, true
+}
+
+func parseBoolAny(raw any) (bool, bool) {
+	if raw == nil {
+		return false, false
+	}
+	switch v := raw.(type) {
+	case bool:
+		return v, true
+	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return false, false
+		}
+		return v != 0, true
+	case int:
+		return v != 0, true
+	case int64:
+		return v != 0, true
+	case string:
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "true", "1", "yes":
+			return true, true
+		case "false", "0", "no":
+			return false, true
+		default:
+			return false, false
+		}
+	default:
+		return false, false
+	}
+}
+
+func pickFloatFromLayers(layers []map[string]any, keys ...string) (float64, bool) {
+	for _, layer := range layers {
+		if layer == nil {
+			continue
+		}
+		for _, k := range keys {
+			if v, ok := layer[k]; ok && v != nil {
+				if f, valid := parseNonNegFloat(v); valid {
+					return f, true
+				}
+			}
+		}
+	}
+	return 0, false
+}
+
+func pickBoolFromLayers(layers []map[string]any, keys ...string) (bool, bool) {
+	for _, layer := range layers {
+		if layer == nil {
+			continue
+		}
+		for _, k := range keys {
+			if v, ok := layer[k]; ok && v != nil {
+				if b, valid := parseBoolAny(v); valid {
+					return b, true
+				}
+			}
+		}
+	}
+	return false, false
+}
+
+func parseImportedCredits(layers []map[string]any, now int64) *CreditSummary {
+	var creditLayers []map[string]any
+	if rawCredits := pickAnyFromLayers(layers, "credits", "creditSummary", "credit_summary"); rawCredits != nil {
+		if cm, ok := rawCredits.(map[string]any); ok {
+			creditLayers = append(creditLayers, cm)
+		}
+	}
+
+	var remain, total, used float64
+	var hasRemain, hasTotal, hasUsed bool
+
+	if len(creditLayers) > 0 {
+		remain, hasRemain = pickFloatFromLayers(creditLayers, "remain", "creditsRemain", "credits_remain", "balance")
+		total, hasTotal = pickFloatFromLayers(creditLayers, "size", "total", "creditsTotal", "credits_total", "creditsSize", "credits_size")
+		used, hasUsed = pickFloatFromLayers(creditLayers, "used", "creditsUsed", "credits_used")
+	}
+	if !hasRemain {
+		remain, hasRemain = pickFloatFromLayers(layers, "creditsRemain", "credits_remain", "remainCredits", "remain_credits")
+	}
+	if !hasTotal {
+		total, hasTotal = pickFloatFromLayers(layers, "creditsTotal", "credits_total", "creditsSize", "credits_size", "totalCredits", "total_credits")
+	}
+	if !hasUsed {
+		used, hasUsed = pickFloatFromLayers(layers, "creditsUsed", "credits_used", "usedCredits", "used_credits")
+	}
+
+	isPaid := false
+	if len(creditLayers) > 0 {
+		if b, ok := pickBoolFromLayers(creditLayers, "isPaidUser", "is_paid_user", "isPaid", "is_paid"); ok {
+			isPaid = b
+		}
+	}
+	if !isPaid {
+		if b, ok := pickBoolFromLayers(layers, "isPaidUser", "is_paid_user", "isPaid", "is_paid"); ok {
+			isPaid = b
+		}
+	}
+
+	updatedAt := int64(0)
+	if len(creditLayers) > 0 {
+		updatedAt = parseEpoch(pickAnyFromLayers(creditLayers, "updatedAt", "updated_at"))
+	}
+	if updatedAt == 0 {
+		updatedAt = parseEpoch(pickAnyFromLayers(layers, "creditsUpdatedAt", "credits_updated_at"))
+	}
+	if updatedAt == 0 {
+		updatedAt = now
+	}
+
+	switch {
+	case hasRemain && hasTotal:
+		if hasUsed {
+			sizeVal := round2(total)
+			if total == 0 && remain+used > 0 {
+				sizeVal = round2(remain + used)
+			}
+			return &CreditSummary{
+				Remain:     round2(remain),
+				Used:       round2(used),
+				Size:       sizeVal,
+				IsPaidUser: isPaid,
+				UpdatedAt:  updatedAt,
+			}
+		}
+		usedVal := 0.0
+		sizeVal := 0.0
+		if total > 0 {
+			sizeVal = round2(total)
+			if total >= remain {
+				usedVal = round2(total - remain)
+			}
+		}
+		return &CreditSummary{
+			Remain:     round2(remain),
+			Used:       usedVal,
+			Size:       sizeVal,
+			IsPaidUser: isPaid,
+			UpdatedAt:  updatedAt,
+		}
+	case hasRemain && hasUsed:
+		return &CreditSummary{
+			Remain:     round2(remain),
+			Used:       round2(used),
+			Size:       round2(remain + used),
+			IsPaidUser: isPaid,
+			UpdatedAt:  updatedAt,
+		}
+	case hasTotal && hasUsed:
+		return &CreditSummary{
+			Remain:     round2(math.Max(0, total-used)),
+			Used:       round2(used),
+			Size:       round2(total),
+			IsPaidUser: isPaid,
+			UpdatedAt:  updatedAt,
+		}
+	case hasRemain:
+		return &CreditSummary{
+			Remain:     round2(remain),
+			Used:       0,
+			Size:       0,
+			IsPaidUser: isPaid,
+			UpdatedAt:  updatedAt,
+		}
+	default:
+		return nil
+	}
 }
 
 func pickAnyFromLayers(layers []map[string]any, keys ...string) any {
@@ -359,6 +651,7 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 			refreshSrc = "plugin"
 		}
 
+		protocolRev := pickFromLayers(layers, "protocolRev", "protocol_rev")
 		a := &Account{
 			UID:               uid,
 			Nickname:          pickFromLayers(layers, "nickname", "email"),
@@ -372,13 +665,14 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 			DeviceName:        pickFromLayers(layers, "deviceName", "device_name"),
 			DeviceToken:       pickFromLayers(layers, "deviceToken", "device_token"),
 			TuringChannel:     strings.TrimSpace(pickFromLayers(layers, "turingChannel", "turing_channel")),
+			AuthChannel:       parseAuthChannel(layers, protocolRev),
 			ClientVersion:     cliVer,
 			ClientPlatform:    plat,
 			ClientProduct:     cliProd,
 			AuthRefreshSource: refreshSrc,
 			OS:                osRaw,
 			Arch:              arch,
-			ProtocolRev:       pickFromLayers(layers, "protocolRev", "protocol_rev"),
+			ProtocolRev:       protocolRev,
 			Note:              pickFromLayers(layers, "note"),
 			Enabled:           true,
 			AddedAt:           now,
@@ -438,10 +732,8 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 		if len(a.Note) > 200 {
 			a.Note = a.Note[:200]
 		}
-		if rem := pickAnyFromLayers(layers, "creditsRemain", "credits_remain"); rem != nil {
-			if f, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(rem)), 64); err == nil {
-				a.Credits = &CreditSummary{Remain: f, Size: f, UpdatedAt: now}
-			}
+		if summary := parseImportedCredits(layers, now); summary != nil {
+			a.Credits = summary
 		}
 		accounts = append(accounts, a)
 	}

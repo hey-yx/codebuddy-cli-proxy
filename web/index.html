@@ -171,37 +171,68 @@
           <div id="accountsEmpty" class="empty-state" hidden>暂无账号，点击「导入账号」粘贴 account-oauth-hub 导出的 JSON。</div>
         </section>
 
-        <!-- Requests View -->
-        <section id="viewRequests" class="view-panel" hidden>
-          <div class="page-head">
-            <div>
-              <h2 class="page-title" data-i18n="requests.title">实时请求</h2>
-              <p class="page-desc" data-i18n="requests.desc">查看近期路由调用、状态码、耗时与 Token 消耗</p>
+        <!-- Usage & Requests View -->
+        <section id="viewUsage" class="view-panel usage-view-panel" hidden>
+          <div class="usage-top-bar">
+            <div class="usage-top-left">
+              <h2 class="page-title" data-i18n="usage.pageTitle">请求与用量</h2>
+              <div class="segmented segmented-sm usage-view-switch" role="tablist" aria-label="请求与用量视图" data-i18n-aria="usage.viewTabsAria">
+                <button class="seg-btn is-active" type="button" role="tab" data-usage-view-tab="overview" aria-selected="true" data-i18n="usage.tabOverview">用量统计</button>
+                <button class="seg-btn" type="button" role="tab" data-usage-view-tab="requests" aria-selected="false">
+                  <span data-i18n="usage.tabRequests">实时请求</span>
+                  <span class="tab-count mono" id="usageTabCountRequests">0</span>
+                </button>
+              </div>
             </div>
             <div class="head-actions">
-              <span id="reqLastUpdated" class="muted mono req-meta-stamp">—</span>
-              <button id="btnRefreshLogs" class="btn btn-ghost btn-icon btn-sm-icon" type="button" aria-label="刷新日志" data-i18n-aria="requests.refreshAria" title="刷新" data-i18n-title="common.refresh">
+              <span id="usageRetainedHint" class="muted mono req-meta-stamp">—</span>
+              <button id="btnRefreshUsage" class="btn btn-ghost btn-icon btn-sm-icon" type="button" aria-label="刷新用量统计" data-i18n-aria="usage.refreshAria" title="刷新" data-i18n-title="common.refresh">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
               </button>
-              <button id="btnClearLogs" class="btn btn-sm" type="button" data-i18n="requests.clearBtn">清空</button>
+              <span id="reqLastUpdated" class="muted mono req-meta-stamp" hidden>—</span>
+              <button id="btnRefreshLogs" class="btn btn-ghost btn-icon btn-sm-icon" type="button" hidden aria-label="刷新日志" data-i18n-aria="requests.refreshAria" title="刷新" data-i18n-title="common.refresh">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              </button>
+              <button id="btnClearLogs" class="btn btn-sm" type="button" hidden data-i18n="requests.clearBtn">清空</button>
             </div>
           </div>
 
-          <!-- Usage Stats Summary Strip -->
-          <div class="stats-toolbar">
+          <div class="usage-view-pane" data-usage-view-pane="overview">
+          <div class="usage-filter-bar">
             <div class="segmented" role="group" aria-label="统计时间范围" data-i18n-aria="stats.rangeAria">
-              <button type="button" class="seg-btn" data-stats-range="today" data-i18n="stats.rangeToday">今日</button>
-              <button type="button" class="seg-btn is-active" data-stats-range="24h" data-i18n="stats.range24h">近 24h</button>
-              <button type="button" class="seg-btn" data-stats-range="7d" data-i18n="stats.range7d">近 7d</button>
-              <button type="button" class="seg-btn" data-stats-range="all" data-i18n="stats.rangeAll">全部</button>
+              <button type="button" class="seg-btn" data-usage-range="today" data-i18n="stats.rangeToday">今日</button>
+              <button type="button" class="seg-btn is-active" data-usage-range="24h" data-i18n="stats.range24h">近 24h</button>
+              <button type="button" class="seg-btn" data-usage-range="7d" data-i18n="stats.range7d">近 7d</button>
+              <button type="button" class="seg-btn" data-usage-range="30d" data-i18n="usage.range30d">近 30d</button>
+              <button type="button" class="seg-btn" data-usage-range="all" data-i18n="stats.rangeAll">全部</button>
             </div>
-            <div class="stats-toolbar-meta">
-              <span id="reqAutoState" class="muted" style="font-size:12px"></span>
-              <span id="statsRetainedHint" class="muted mono" style="font-size:11px"></span>
+            <div class="usage-filter-selects">
+              <select id="usageAccountFilter" class="select select-compact" aria-label="按账号筛选" data-i18n-aria="usage.filterAccountAria">
+                <option value="" data-i18n="usage.allAccounts">全部账号</option>
+              </select>
+              <select id="usageModelFilter" class="select select-compact" aria-label="按模型筛选" data-i18n-aria="usage.filterModelAria">
+                <option value="" data-i18n="usage.allModels">全部模型</option>
+              </select>
+              <button id="btnUsageResetFilters" class="btn-action-text" type="button" hidden data-i18n="usage.resetFilters">重置筛选</button>
             </div>
           </div>
 
           <div class="stat-strip" aria-label="用量统计摘要" data-i18n-aria="stats.summaryAria">
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label" data-i18n="usage.statTokens">总 Token 消耗</span>
+                <span class="stat-badge is-info" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                </span>
+              </div>
+              <div class="stat-value is-info" id="usageStatTokens">0</div>
+              <div class="usage-mini-stack" id="usageStatTokenBar" hidden aria-hidden="true">
+                <span class="usage-mini-seg is-cache" style="width:0%"></span>
+                <span class="usage-mini-seg is-input" style="width:0%"></span>
+                <span class="usage-mini-seg is-output" style="width:0%"></span>
+              </div>
+              <div class="stat-hint" id="usageStatTokensHint">—</div>
+            </div>
             <div class="stat-card">
               <div class="stat-top">
                 <span class="stat-label" data-i18n="stats.requests">请求总数</span>
@@ -209,18 +240,8 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
                 </span>
               </div>
-              <div class="stat-value" id="statsReqTotal">0</div>
-              <div class="stat-hint" id="statsReqHint">—</div>
-            </div>
-            <div class="stat-card">
-              <div class="stat-top">
-                <span class="stat-label" data-i18n="stats.tokens">Token 消耗</span>
-                <span class="stat-badge is-info" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                </span>
-              </div>
-              <div class="stat-value is-info" id="statsTokensTotal">0</div>
-              <div class="stat-hint" id="statsTokensHint">—</div>
+              <div class="stat-value" id="usageStatReqs">0</div>
+              <div class="stat-hint" id="usageStatReqsHint">—</div>
             </div>
             <div class="stat-card">
               <div class="stat-top">
@@ -229,118 +250,198 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                 </span>
               </div>
-              <div class="stat-value is-success" id="statsCacheRate">0%</div>
-              <div class="stat-hint" id="statsCacheHint">—</div>
+              <div class="stat-value is-success" id="usageStatCache">0%</div>
+              <div class="stat-hint" id="usageStatCacheHint">—</div>
             </div>
             <div class="stat-card">
               <div class="stat-top">
-                <span class="stat-label" data-i18n="stats.latency">平均耗时</span>
+                <span class="stat-label" data-i18n="usage.statLatency">响应耗时 P50</span>
                 <span class="stat-badge" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
                 </span>
               </div>
-              <div class="stat-value" id="statsAvgLatency">0ms</div>
-              <div class="stat-hint" id="statsTtftHint">—</div>
+              <div class="stat-value" id="usageStatLatency">0ms</div>
+              <div class="stat-hint" id="usageStatLatencyHint">—</div>
             </div>
           </div>
 
-          <!-- Requests Sub-tabs -->
-          <div class="config-tabs" role="tablist" aria-label="日志与统计视图" data-i18n-aria="stats.tabsAria">
-            <button class="req-tab config-tab is-active" type="button" role="tab" data-req-tab="logs" aria-selected="true" data-i18n="stats.tabLogs">请求明细</button>
-            <button class="req-tab config-tab" type="button" role="tab" data-req-tab="models" aria-selected="false" data-i18n="stats.tabModels">按模型</button>
-            <button class="req-tab config-tab" type="button" role="tab" data-req-tab="accounts" aria-selected="false" data-i18n="stats.tabAccounts">按账号</button>
-            <button class="req-tab config-tab" type="button" role="tab" data-req-tab="trend" aria-selected="false" data-i18n="stats.tabTrend">近 24h 趋势</button>
-          </div>
-
-          <div class="req-pane" data-req-pane="logs">
-            <div class="req-logs-toolbar">
-              <input id="reqSearch" class="input input-compact req-search-input" type="search" placeholder="搜索模型 / 账号 / 错误" aria-label="搜索请求日志" data-i18n-placeholder="requests.searchPlaceholder" data-i18n-aria="requests.searchAria">
-              <select id="filterReqStatus" class="select select-compact" aria-label="筛选结果" data-i18n-aria="requests.filterAria">
-                <option value="" data-i18n="requests.filterAll">全部</option>
-                <option value="ok" data-dot="ok" data-i18n="requests.filterOk">仅成功</option>
-                <option value="err" data-dot="error" data-i18n="requests.filterErr">仅异常</option>
-              </select>
-            </div>
-            <div id="requestsTableWrap" class="table-wrap">
-              <table class="data-table mono" style="font-size:13px">
-                <thead>
-                  <tr>
-                    <th data-i18n="requests.colTime">时间</th>
-                    <th data-i18n="requests.colModel">模型</th>
-                    <th class="hide-xs" data-i18n="requests.colAccount">账号</th>
-                    <th data-i18n="requests.colStatus">状态</th>
-                    <th class="num" data-i18n="requests.colLatency">耗时</th>
-                    <th class="num hide-xs" data-i18n="requests.colCache">缓存</th>
-                    <th class="num hide-xs" data-i18n="requests.colTokens">Tokens</th>
-                  </tr>
-                </thead>
-                <tbody id="requestsTbody"></tbody>
-              </table>
-            </div>
-            <div id="requestsEmpty" class="empty-state" hidden data-i18n="requests.empty">尚无请求记录。</div>
-            <div id="requestsPager" class="req-pager" hidden>
-              <span id="reqPagerSummary" class="muted mono" style="font-size:12px">—</span>
-              <div class="req-pager-controls">
-                <select id="reqPageSize" class="select select-compact" aria-label="每页条数" data-i18n-aria="requests.pageSizeAria">
-                  <option value="50" data-i18n="requests.perPage50">50 / 页</option>
-                  <option value="100" selected data-i18n="requests.perPage100">100 / 页</option>
-                  <option value="200" data-i18n="requests.perPage200">200 / 页</option>
-                  <option value="500" data-i18n="requests.perPage500">500 / 页</option>
-                </select>
-                <button id="reqPrevPage" class="btn btn-sm" type="button" data-i18n="requests.prevPage">上一页</button>
-                <span id="reqPageLabel" class="mono muted" style="font-size:12px;min-width:56px;text-align:center">1 / 1</span>
-                <button id="reqNextPage" class="btn btn-sm" type="button" data-i18n="requests.nextPage">下一页</button>
+          <!-- Primary Trend Chart Stage -->
+          <div class="surface-panel usage-hero-panel">
+            <div class="panel-head usage-hero-head">
+              <div class="usage-hero-title-group">
+                <h3 data-i18n="usage.trendTitle">消耗与性能趋势</h3>
+                <span id="usageTrendGranularity" class="panel-tag mono">—</span>
               </div>
-            </div>
-          </div>
-
-          <div class="req-pane" data-req-pane="models" hidden>
-            <div class="table-wrap">
-              <table class="data-table mono" style="font-size:13px">
-                <thead>
-                  <tr>
-                    <th data-i18n="stats.colModel">模型</th>
-                    <th class="num" data-i18n="stats.colReqs">请求</th>
-                    <th class="num hide-xs" data-i18n="stats.colSuccess">成功率</th>
-                    <th class="num" data-i18n="stats.colTokens">Tokens</th>
-                    <th class="num" data-i18n="stats.colCacheRate">缓存率</th>
-                    <th class="num hide-xs" data-i18n="stats.colLatency">平均耗时 / TTFT</th>
-                  </tr>
-                </thead>
-                <tbody id="statsModelsTbody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="req-pane" data-req-pane="accounts" hidden>
-            <div class="table-wrap">
-              <table class="data-table mono" style="font-size:13px">
-                <thead>
-                  <tr>
-                    <th data-i18n="stats.colAccount">账号</th>
-                    <th class="num" data-i18n="stats.colReqs">请求</th>
-                    <th class="num hide-xs" data-i18n="stats.colSuccess">成功率</th>
-                    <th class="num" data-i18n="stats.colTokens">Tokens</th>
-                    <th class="num" data-i18n="stats.colCacheRate">缓存率</th>
-                    <th class="num hide-xs" data-i18n="stats.colAvgLatency">平均耗时</th>
-                  </tr>
-                </thead>
-                <tbody id="statsAccountsTbody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="req-pane" data-req-pane="trend" hidden>
-            <div class="surface-panel">
-              <div class="panel-head">
-                <h3 data-i18n="stats.trendTitle">近 24 小时请求与缓存趋势</h3>
-                <div class="trend-legend">
-                  <span class="legend-item"><span class="legend-dot is-req"></span><span data-i18n="stats.legendReq">请求量</span></span>
-                  <span class="legend-item"><span class="legend-dot is-cache"></span><span data-i18n="stats.legendCache">缓存命中率</span></span>
+              <div class="usage-hero-controls">
+                <div id="usageHeroLegend" class="usage-hero-legend"></div>
+                <div class="segmented segmented-sm" role="group" aria-label="图表指标" data-i18n-aria="usage.metricAria">
+                  <button type="button" class="seg-btn is-active" data-usage-metric="tokens" data-i18n="usage.metricTokens">Tokens</button>
+                  <button type="button" class="seg-btn" data-usage-metric="requests" data-i18n="usage.metricRequests">请求量</button>
+                  <button type="button" class="seg-btn" data-usage-metric="latency" data-i18n="usage.metricLatency">延迟</button>
                 </div>
               </div>
-              <div id="statsTrendChart" class="trend-chart" aria-label="24 小时趋势图" data-i18n-aria="stats.trendTitle"></div>
             </div>
+            <div id="usageHeroChart" class="usage-hero-chart" aria-label="用量趋势图" data-i18n-aria="usage.trendTitle"></div>
+          </div>
+
+          <!-- Two-Column Breakdown Grid -->
+          <div class="usage-split-grid">
+            <div class="surface-panel">
+              <div class="panel-head">
+                <h3 data-i18n="usage.accountRankTitle">账号消耗排行</h3>
+                <div class="segmented segmented-sm" role="group" aria-label="排行维度" data-i18n-aria="usage.rankByAria">
+                  <button type="button" class="seg-btn is-active" data-usage-rank-by="tokens" data-i18n="usage.rankTokens">Tokens</button>
+                  <button type="button" class="seg-btn" data-usage-rank-by="requests" data-i18n="usage.rankRequests">请求</button>
+                  <button type="button" class="seg-btn" data-usage-rank-by="errors" data-i18n="usage.rankErrors">异常</button>
+                </div>
+              </div>
+              <div id="usageAccountRankList" class="usage-rank-list"></div>
+              <div id="usageAccountRankMoreWrap" class="feeder-more-wrap" hidden>
+                <button id="btnUsageRankToggle" class="btn btn-ghost btn-sm" type="button"></button>
+              </div>
+            </div>
+
+            <div class="surface-panel usage-side-panel">
+              <div class="usage-side-section">
+                <div class="panel-head">
+                  <h3 data-i18n="usage.modelDistTitle">模型分布</h3>
+                  <span id="usageModelDistCount" class="panel-tag mono">0</span>
+                </div>
+                <div id="usageModelRankList" class="usage-rank-list is-compact"></div>
+              </div>
+
+              <div class="pref-divider"></div>
+
+              <div class="usage-side-section">
+                <div class="panel-head">
+                  <h3 data-i18n="usage.tokenMixTitle">Token 构成</h3>
+                  <span id="usageTokenMixTotal" class="muted mono" style="font-size:12px">—</span>
+                </div>
+                <div id="usageTokenMix"></div>
+              </div>
+
+              <div class="pref-divider"></div>
+
+              <div class="usage-side-section">
+                <div class="panel-head">
+                  <h3 data-i18n="usage.healthMixTitle">状态码与流式占比</h3>
+                  <span id="usageStreamShare" class="muted mono" style="font-size:12px">—</span>
+                </div>
+                <div id="usageHealthMix"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Detailed Hairline Breakdown Tables -->
+          <div class="usage-detail-section">
+            <div class="usage-detail-head">
+              <div class="config-tabs usage-detail-tabs" role="tablist" aria-label="明细维度" data-i18n-aria="usage.detailTabsAria">
+                <button class="usage-detail-tab config-tab is-active" type="button" role="tab" data-usage-detail-tab="accounts" aria-selected="true">
+                  <span data-i18n="usage.tabAccounts">按账号明细</span>
+                  <span class="tab-count mono" id="usageTabCountAccounts">0</span>
+                </button>
+                <button class="usage-detail-tab config-tab" type="button" role="tab" data-usage-detail-tab="models" aria-selected="false">
+                  <span data-i18n="usage.tabModels">按模型明细</span>
+                  <span class="tab-count mono" id="usageTabCountModels">0</span>
+                </button>
+              </div>
+              <div class="usage-detail-controls">
+                <input id="usageDetailSearch" class="input input-compact usage-detail-search" type="search" placeholder="搜索账号 / 模型" aria-label="搜索明细" data-i18n-placeholder="usage.searchPlaceholder" data-i18n-aria="usage.searchPlaceholder">
+                <select id="usageDetailSort" class="select select-compact" aria-label="排序方式" data-i18n-aria="usage.sortAria">
+                  <option value="tokens" data-i18n="usage.sortTokens">按 Token</option>
+                  <option value="requests" data-i18n="usage.sortRequests">按请求数</option>
+                  <option value="errors" data-i18n="usage.sortErrors">按异常数</option>
+                  <option value="cache" data-i18n="usage.sortCache">按缓存率</option>
+                  <option value="latency" data-i18n="usage.sortLatency">按 P50 耗时</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="usage-detail-pane" data-usage-detail-pane="accounts">
+              <div class="table-wrap">
+                <table class="data-table mono" style="font-size:13px">
+                  <thead>
+                    <tr>
+                      <th data-i18n="stats.colAccount">账号</th>
+                      <th class="num" data-i18n="usage.colReqSuccess">请求 / 成功率</th>
+                      <th class="num" data-i18n="usage.colTokens">Token 消耗</th>
+                      <th class="num" data-i18n="stats.colCacheRate">缓存率</th>
+                      <th class="num hide-xs" data-i18n="usage.colLatencyP">延迟 (P50 / P95)</th>
+                      <th class="num hide-md" data-i18n="accounts.colCredits">剩余积分</th>
+                      <th class="num hide-xs" style="width:132px" data-i18n="usage.colAction">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="usageAccountsTbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="usage-detail-pane" data-usage-detail-pane="models" hidden>
+              <div class="table-wrap">
+                <table class="data-table mono" style="font-size:13px">
+                  <thead>
+                    <tr>
+                      <th data-i18n="stats.colModel">模型</th>
+                      <th class="num" data-i18n="usage.colReqSuccess">请求 / 成功率</th>
+                      <th class="num" data-i18n="usage.colTokens">Token 消耗</th>
+                      <th class="num" data-i18n="stats.colCacheRate">缓存率</th>
+                      <th class="num hide-xs" data-i18n="usage.colLatencyP">延迟 (P50 / P95)</th>
+                      <th class="num hide-md" data-i18n="usage.colTtft">平均首字</th>
+                      <th class="num hide-xs" style="width:132px" data-i18n="usage.colAction">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="usageModelsTbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          </div>
+
+          <div class="usage-view-pane" data-usage-view-pane="requests" hidden>
+          <div class="req-logs-toolbar">
+            <input id="reqSearch" class="input input-compact req-search-input" type="search" placeholder="搜索模型 / 账号 / 错误" aria-label="搜索请求日志" data-i18n-placeholder="requests.searchPlaceholder" data-i18n-aria="requests.searchAria">
+            <select id="filterReqStatus" class="select select-compact" aria-label="筛选结果" data-i18n-aria="requests.filterAria">
+              <option value="" data-i18n="requests.filterAll">全部</option>
+              <option value="ok" data-dot="ok" data-i18n="requests.filterOk">仅成功</option>
+              <option value="err" data-dot="error" data-i18n="requests.filterErr">仅异常</option>
+            </select>
+            <div class="toolbar-spacer"></div>
+            <div class="stats-toolbar-meta">
+              <span id="reqAutoState" class="muted" style="font-size:12px"></span>
+              <span id="statsRetainedHint" class="muted mono" style="font-size:11px"></span>
+            </div>
+          </div>
+          <div id="requestsTableWrap" class="table-wrap">
+            <table class="data-table mono" style="font-size:13px">
+              <thead>
+                <tr>
+                  <th data-i18n="requests.colTime">时间</th>
+                  <th data-i18n="requests.colModel">模型</th>
+                  <th class="hide-xs" data-i18n="requests.colAccount">账号</th>
+                  <th data-i18n="requests.colStatus">状态</th>
+                  <th class="num" data-i18n="requests.colLatency">耗时</th>
+                  <th class="num hide-xs" data-i18n="requests.colCache">缓存</th>
+                  <th class="num hide-xs" data-i18n="requests.colTokens">Tokens</th>
+                </tr>
+              </thead>
+              <tbody id="requestsTbody"></tbody>
+            </table>
+          </div>
+          <div id="requestsEmpty" class="empty-state" hidden data-i18n="requests.empty">尚无请求记录。</div>
+          <div id="requestsPager" class="req-pager" hidden>
+            <span id="reqPagerSummary" class="muted mono" style="font-size:12px">—</span>
+            <div class="req-pager-controls">
+              <select id="reqPageSize" class="select select-compact" aria-label="每页条数" data-i18n-aria="requests.pageSizeAria">
+                <option value="50" data-i18n="requests.perPage50">50 / 页</option>
+                <option value="100" selected data-i18n="requests.perPage100">100 / 页</option>
+                <option value="200" data-i18n="requests.perPage200">200 / 页</option>
+                <option value="500" data-i18n="requests.perPage500">500 / 页</option>
+              </select>
+              <button id="reqPrevPage" class="btn btn-sm" type="button" data-i18n="requests.prevPage">上一页</button>
+              <span id="reqPageLabel" class="mono muted" style="font-size:12px;min-width:56px;text-align:center">1 / 1</span>
+              <button id="reqNextPage" class="btn btn-sm" type="button" data-i18n="requests.nextPage">下一页</button>
+            </div>
+          </div>
           </div>
         </section>
 
@@ -412,7 +513,7 @@
                 <div class="pref-row">
                   <div class="pref-info">
                     <label class="pref-label" for="prefLogRefresh" data-i18n="pref.logRefresh">调用日志自动刷新</label>
-                    <span class="field-hint" data-i18n="pref.logRefreshHint">仅在「实时请求」页面可见时轮询</span>
+                    <span class="field-hint" data-i18n="pref.logRefreshHint">仅在「请求与用量 → 实时请求」标签可见时轮询</span>
                   </div>
                   <select id="prefLogRefresh" class="select select-compact">
                     <option value="0" data-i18n="refresh.off">关闭</option>
@@ -854,9 +955,9 @@
         <span class="dock-label" data-i18n="nav.accounts">账号队列</span>
         <span class="dock-count" id="navCountAccounts">0</span>
       </button>
-      <button class="dock-item" data-view="requests" type="button" title="实时请求" data-i18n-title="nav.requests">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-        <span class="dock-label" data-i18n="nav.requests">实时请求</span>
+      <button class="dock-item" data-view="usage" type="button" title="请求与用量" data-i18n-title="nav.usage">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span class="dock-label" data-i18n="nav.usage">请求与用量</span>
         <span class="dock-count" id="navCountRequests">0</span>
       </button>
       <span class="dock-divider" aria-hidden="true"></span>
@@ -880,9 +981,9 @@
           <span data-i18n="nav.accounts">账号队列</span>
           <span class="nav-count" id="mobileCountAccounts">0</span>
         </button>
-        <button class="dock-menu-item" data-view="requests" type="button" role="menuitem">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-          <span data-i18n="nav.requests">实时请求</span>
+        <button class="dock-menu-item" data-view="usage" type="button" role="menuitem">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span data-i18n="nav.usage">请求与用量</span>
           <span class="nav-count" id="mobileCountRequests">0</span>
         </button>
         <div class="dock-menu-group" data-i18n="nav.groupSystem">网关与安全</div>
@@ -930,7 +1031,10 @@
 
       <div id="drawerUsageCard" class="drawer-usage-card">
         <div class="drawer-usage-head">
-          <span data-i18n="drawer.usageTitle">Token 用量</span>
+          <div style="display:inline-flex;align-items:center;gap:10px">
+            <span data-i18n="drawer.usageTitle">Token 用量</span>
+            <button id="btnDrawerOpenUsage" class="btn-link" type="button" data-i18n="drawer.openUsage">查看完整统计 →</button>
+          </div>
           <div class="segmented segmented-sm" role="group" aria-label="用量时间范围" data-i18n-aria="stats.rangeAria">
             <button type="button" class="seg-btn is-active" data-drawer-usage-range="24h" data-i18n="drawer.usage24h">24h</button>
             <button type="button" class="seg-btn" data-drawer-usage-range="7d" data-i18n="drawer.usage7d">7d</button>
@@ -1109,8 +1213,9 @@
 
   <!-- Custom Confirm Modal -->
   <div id="confirmModal" class="modal-backdrop" hidden>
-    <div class="modal-card" style="max-width:400px" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-card" style="max-width:440px" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
       <h3 id="confirmTitle" class="modal-title" data-i18n="common.confirmTitle">确认操作</h3>
+      <div id="confirmWarning" class="modal-warning" hidden></div>
       <p id="confirmMessage" class="muted" style="margin:0;font-size:14px"></p>
       <div class="modal-foot">
         <button id="confirmCancelBtn" class="btn" type="button" data-i18n="common.cancel">取消</button>

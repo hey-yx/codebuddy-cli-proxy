@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-INTERVAL="${REFRESH_INTERVAL_SECONDS:-180}"
+INTERVAL="${REFRESH_INTERVAL_SECONDS:-300}"
 VENDOR_DIR="${VENDOR_DIR:-/opt/turing-vendor}"
 TURING_SDK_WIN="${TURING_SDK_WIN:-Z:\\opt\\turing-vendor\\turing-sdk}"
 TURING_CHANNEL_ID="${TURING_CHANNEL_ID:-109137}"
