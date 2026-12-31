@@ -31,12 +31,18 @@ const (
 	DeviceTokenMaxTTLSeconds     = 86400
 	DeviceTokenDefaultTTLSeconds = 360
 	DeviceTokenStaleSeconds      = 360 // 5m official CLI refresh interval + 60s grace window
+	DeviceTokenCollisionWindow   = 600 * time.Second
 	deviceTokenStateFilename     = ".ccp-device-tokens.state"
 )
 
 // ErrMissingDeviceToken is returned when a CN account has no fresh Turing X-Device-Token.
 // Requests are blocked (fail-closed) rather than sent without a valid token.
 var ErrMissingDeviceToken = errors.New("缺少有效图灵设备票据 (X-Device-Token)，已拒绝发往上游；请在控制台「取票源」配置并确保 360s 内有新鲜票据")
+
+// ErrDeviceTokenCollision is returned when two distinct accounts resolve to the exact
+// same X-Device-Token within DeviceTokenCollisionWindow. Requests are blocked (fail-closed)
+// to prevent cross-account fingerprint collision / 12153 session revocation.
+var ErrDeviceTokenCollision = errors.New("检测到不同账号复用了相同的 X-Device-Token，已拦截防风控连坐")
 
 var safeTokenFileUIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
@@ -104,6 +110,12 @@ type fileCacheEntry struct {
 	latencyMs int64
 }
 
+type seenTokenClaim struct {
+	uid    string
+	source string
+	seenAt time.Time
+}
+
 type deviceTokenCache struct {
 	mu          sync.Mutex
 	statePath   string
@@ -111,6 +123,7 @@ type deviceTokenCache struct {
 	pushed      pushedTokenState
 	files       map[string]fileCacheEntry
 	httpEntries map[string]fileCacheEntry
+	seenTokens  map[string]seenTokenClaim
 	now         func() time.Time
 }
 
@@ -123,6 +136,7 @@ func newDeviceTokenCache(dataDir string) *deviceTokenCache {
 		statePath:   sp,
 		files:       make(map[string]fileCacheEntry),
 		httpEntries: make(map[string]fileCacheEntry),
+		seenTokens:  make(map[string]seenTokenClaim),
 		now:         time.Now,
 	}
 }
@@ -225,6 +239,65 @@ func isAccountDirectLinkURL(rawURL string) bool {
 	return strings.Contains(u.Path, "/api/dt/")
 }
 
+func factoryOverviewURL(rawURL string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "", false
+	}
+	if !strings.Contains(u.Path, "/api/dt/token") {
+		return "", false
+	}
+	ov := url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/api/overview"}
+	return ov.String(), true
+}
+
+func probeFactoryOverview(ctx context.Context, overviewURL, apiKey string) (latencyMs int64, err error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, DeviceTokenHTTPTimeout)
+	defer cancel()
+	client := &http.Client{}
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, overviewURL, nil)
+	if err != nil {
+		return 0, fmt.Errorf("构造探测请求失败: %w", err)
+	}
+	req.Header.Set("Accept", "application/json")
+	key := strings.TrimSpace(apiKey)
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+		req.Header.Set("X-Feeder-Key", key)
+	}
+	start := time.Now()
+	resp, err := client.Do(req)
+	latencyMs = time.Since(start).Milliseconds()
+	if err != nil {
+		return latencyMs, fmt.Errorf("探测失败: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return latencyMs, fmt.Errorf("HTTP %d（鉴权失败）", resp.StatusCode)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return latencyMs, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return latencyMs, fmt.Errorf("读取探测响应失败: %v", err)
+	}
+	var obj struct {
+		OK    *bool  `json:"ok"`
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(raw, &obj) == nil && obj.OK != nil && !*obj.OK {
+		if msg := strings.TrimSpace(obj.Error); msg != "" {
+			return latencyMs, errors.New(msg)
+		}
+		return latencyMs, errors.New("工厂状态异常")
+	}
+	return latencyMs, nil
+}
+
 func withUIDQuery(rawURL, uid string) string {
 	u := strings.TrimSpace(rawURL)
 	cleanUID := strings.TrimSpace(uid)
@@ -276,6 +349,17 @@ func fetchFeederHTTP(ctx context.Context, rawURL, apiKey, uid string) (token str
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if len(raw) > 0 {
+			var obj struct {
+				Error string `json:"error"`
+			}
+			if json.Unmarshal(raw, &obj) == nil {
+				if msg := strings.TrimSpace(obj.Error); msg != "" {
+					return "", 0, latencyMs, fmt.Errorf("HTTP 429（取票频率超限：%s）", msg)
+				}
+			}
+		}
 		return "", 0, latencyMs, errors.New("HTTP 429（取票频率超限，请稍后重试）")
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
@@ -447,6 +531,17 @@ func (c *deviceTokenCache) cachedFeederForUIDs(f config.DeviceTokenFeeder) fileC
 		if ok && (latest.readAt.IsZero() || entry.readAt.After(latest.readAt)) {
 			latest = entry
 		}
+	}
+	if latest.readAt.IsZero() {
+		prefix := feederHTTPCacheKey(f.URL, f.APIKey, "")
+		for k, entry := range c.httpEntries {
+			if strings.HasPrefix(k, prefix) && !entry.readAt.IsZero() && (latest.readAt.IsZero() || entry.readAt.After(latest.readAt)) {
+				latest = entry
+			}
+		}
+	}
+	if latest.readAt.IsZero() {
+		return fileCacheEntry{loadErr: "待测试 / 尚未拉取"}
 	}
 	return latest
 }
@@ -638,6 +733,47 @@ func DeviceTokenFingerprint(tok string) string {
 	return fmt.Sprintf("len=%d sha8=%s", len(trimmed), hex.EncodeToString(sum[:4]))
 }
 
+func isIsolatedDeviceTokenSource(src string) bool {
+	return src == "pushed_account" || src == "own_token" || strings.HasPrefix(src, "feeder:")
+}
+
+// CheckDeviceTokenCollision verifies that an isolated X-Device-Token (from a feeder,
+// per-account push, or account own token) was not recently used by a different UID.
+// Global fallback modes (pushed_global / file_token) are intentionally exempt.
+func (p *Pool) CheckDeviceTokenCollision(uid, tok, src string) error {
+	cleanUID := strings.TrimSpace(uid)
+	cleanTok := strings.TrimSpace(tok)
+	if cleanUID == "" || cleanTok == "" || !isIsolatedDeviceTokenSource(src) {
+		return nil
+	}
+	sum := sha256.Sum256([]byte(cleanTok))
+	fullHash := hex.EncodeToString(sum[:])
+	sha8 := fullHash[:8]
+
+	cache := p.ensureDeviceTokenCache()
+	now := cache.clock()
+
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if cache.seenTokens == nil {
+		cache.seenTokens = make(map[string]seenTokenClaim)
+	}
+	for k, v := range cache.seenTokens {
+		if now.Sub(v.seenAt) > DeviceTokenCollisionWindow {
+			delete(cache.seenTokens, k)
+		}
+	}
+	if prev, ok := cache.seenTokens[fullHash]; ok && prev.uid != cleanUID {
+		return fmt.Errorf("%w (uid=%s src=%s 与 uid=%s src=%s 撞车 sha8=%s)", ErrDeviceTokenCollision, cleanUID, src, prev.uid, prev.source, sha8)
+	}
+	cache.seenTokens[fullHash] = seenTokenClaim{
+		uid:    cleanUID,
+		source: src,
+		seenAt: now,
+	}
+	return nil
+}
+
 // ResolveDeviceToken resolves the effective X-Device-Token for an account.
 // Returns (token, source).
 func (p *Pool) ResolveDeviceToken(a *Account) (string, string) {
@@ -661,6 +797,18 @@ func (p *Pool) ResolveDeviceTokenWithPlatform(a *Account) (token string, source 
 // ResolveDeviceTokenWithPlatformContext resolves the effective X-Device-Token
 // and issuing platform while respecting ctx cancellation for HTTP feeder calls.
 func (p *Pool) ResolveDeviceTokenWithPlatformContext(ctx context.Context, a *Account) (token string, source string, platform string) {
+	return p.resolveDeviceTokenWithPlatform(ctx, a, false)
+}
+
+// ResolveDeviceTokenCached resolves the effective X-Device-Token strictly from
+// in-memory/local caches without issuing outbound HTTP feeder requests.
+// Intended for read-only admin views/polling so opening the dashboard cannot
+// hammer upstream /api/dt/ rate limits.
+func (p *Pool) ResolveDeviceTokenCached(a *Account) (token string, source string, platform string) {
+	return p.resolveDeviceTokenWithPlatform(context.Background(), a, true)
+}
+
+func (p *Pool) resolveDeviceTokenWithPlatform(ctx context.Context, a *Account, cacheOnly bool) (token string, source string, platform string) {
 	if a == nil {
 		return "", "none", ""
 	}
@@ -697,7 +845,7 @@ func (p *Pool) ResolveDeviceTokenWithPlatformContext(ctx context.Context, a *Acc
 		cache.mu.Unlock()
 
 		// 2a. Explicit feeder assignment (uids / longest uidPrefixes) beats single-file fallback.
-		if tok, src, ok := cache.resolveExplicitFeederToken(ctx, cfg, uid); ok {
+		if tok, src, ok := cache.resolveExplicitFeederToken(ctx, cfg, uid, cacheOnly); ok {
 			return tok, src, "windows"
 		}
 
@@ -720,7 +868,7 @@ func (p *Pool) ResolveDeviceTokenWithPlatformContext(ctx context.Context, a *Acc
 		}
 
 		// 2c. Default feeder fallback (defaultFeeder or name "default")
-		if tok, src, ok := cache.resolveDefaultFeederToken(ctx, cfg); ok {
+		if tok, src, ok := cache.resolveDefaultFeederToken(ctx, cfg, uid, cacheOnly); ok {
 			return tok, src, "windows"
 		}
 
@@ -756,7 +904,7 @@ func feederEnabled(f config.DeviceTokenFeeder) bool {
 // then longest matching UID prefix. Strictly keeps an account pinned to its bound
 // feeder: if that feeder is unavailable, returns an empty token instead of drifting
 // to defaultFeeder or another host (which risks 12153 session revocation).
-func (c *deviceTokenCache) resolveExplicitFeederToken(ctx context.Context, cfg config.Config, uid string) (string, string, bool) {
+func (c *deviceTokenCache) resolveExplicitFeederToken(ctx context.Context, cfg config.Config, uid string, cacheOnly bool) (string, string, bool) {
 	cleanUID := strings.TrimSpace(uid)
 	if len(cfg.DeviceTokenFeeders) == 0 || cleanUID == "" {
 		return "", "", false
@@ -795,7 +943,7 @@ func (c *deviceTokenCache) resolveExplicitFeederToken(ctx context.Context, cfg c
 	if matched == nil {
 		return "", "", false
 	}
-	fe := c.loadFeederForUID(ctx, *matched, cleanUID, false, false)
+	fe := c.loadFeederForUID(ctx, *matched, cleanUID, false, cacheOnly)
 	if fe.token != "" {
 		return fe.token, "feeder:" + matched.Name, true
 	}
@@ -803,7 +951,7 @@ func (c *deviceTokenCache) resolveExplicitFeederToken(ctx context.Context, cfg c
 }
 
 // resolveDefaultFeederToken reads the configured defaultFeeder ("" -> "default").
-func (c *deviceTokenCache) resolveDefaultFeederToken(ctx context.Context, cfg config.Config) (string, string, bool) {
+func (c *deviceTokenCache) resolveDefaultFeederToken(ctx context.Context, cfg config.Config, uid string, cacheOnly bool) (string, string, bool) {
 	if len(cfg.DeviceTokenFeeders) == 0 {
 		return "", "", false
 	}
@@ -815,7 +963,7 @@ func (c *deviceTokenCache) resolveDefaultFeederToken(ctx context.Context, cfg co
 		if !feederEnabled(f) || f.Name != defaultName {
 			continue
 		}
-		fe := c.loadFeederForUID(ctx, f, "", false, false)
+		fe := c.loadFeederForUID(ctx, f, uid, false, cacheOnly)
 		if fe.token != "" {
 			return fe.token, "feeder:" + f.Name, true
 		}
@@ -954,7 +1102,7 @@ func (p *Pool) buildDeviceTokenStatus(forceFile bool) DeviceTokenStatus {
 		}
 		if en && (strings.TrimSpace(f.URL) != "" || strings.TrimSpace(f.Path) != "") {
 			var ffe fileCacheEntry
-			if mode == "http" && isAccountDirectLinkURL(f.URL) && len(f.UIDs) > 0 {
+			if mode == "http" && isAccountDirectLinkURL(f.URL) {
 				ffe = cache.cachedFeederForUIDs(f)
 			} else {
 				ffe = cache.loadFeeder(f, forceFile, mode == "http" && !forceFile)
@@ -1100,8 +1248,42 @@ func (p *Pool) TestFeeder(spec config.DeviceTokenFeeder) FeederTokenStatus {
 		mode = "http"
 	}
 	var fe fileCacheEntry
-	if mode == "http" && isAccountDirectLinkURL(spec.URL) && len(spec.UIDs) > 0 {
-		fe = cache.loadFeederForUID(context.Background(), spec, spec.UIDs[0], true, false)
+	if mode == "http" && isAccountDirectLinkURL(spec.URL) {
+		if len(spec.UIDs) > 0 {
+			fe = cache.loadFeederForUID(context.Background(), spec, spec.UIDs[0], true, false)
+		} else if overviewURL, ok := factoryOverviewURL(spec.URL); ok {
+			lat, err := probeFactoryOverview(context.Background(), overviewURL, spec.APIKey)
+			fs := FeederTokenStatus{
+				Name:        spec.Name,
+				Mode:        mode,
+				URL:         spec.URL,
+				HasAPIKey:   strings.TrimSpace(spec.APIKey) != "",
+				Path:        spec.Path,
+				Enabled:     feederEnabled(spec),
+				UIDs:        spec.UIDs,
+				UIDPrefixes: spec.UIDPrefixes,
+				LatencyMs:   lat,
+			}
+			if err != nil {
+				fs.Error = err.Error()
+			} else {
+				fs.Ready = true
+				fs.Masked = "factory"
+			}
+			return fs
+		} else {
+			return FeederTokenStatus{
+				Name:        spec.Name,
+				Mode:        mode,
+				URL:         spec.URL,
+				HasAPIKey:   strings.TrimSpace(spec.APIKey) != "",
+				Path:        spec.Path,
+				Enabled:     feederEnabled(spec),
+				UIDs:        spec.UIDs,
+				UIDPrefixes: spec.UIDPrefixes,
+				Error:       "暂未绑定账号，无法直接测活",
+			}
+		}
 	} else {
 		fe = cache.loadFeeder(spec, true, false)
 	}

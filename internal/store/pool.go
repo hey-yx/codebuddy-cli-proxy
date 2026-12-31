@@ -40,7 +40,6 @@ var (
 	code12153Re = regexp.MustCompile(`\b12153\b`)
 	code11140Re = regexp.MustCompile(`"code"\s*:\s*"?(?:11140|11142|17271|17272|17273|17274|17275|17276)"?`)
 	code6021Re  = regexp.MustCompile(`"code"\s*:\s*"?6021"?`)
-	cnTZ        = time.FixedZone("CST", 8*3600)
 )
 
 type runtimeState struct {
@@ -1420,8 +1419,9 @@ func (p *Pool) MinModelCooldownRemaining(realm, model string) int64 {
 }
 
 func nextCN4AM() int64 {
-	now := time.Now().In(cnTZ)
-	target := time.Date(now.Year(), now.Month(), now.Day(), 4, 0, 0, 0, cnTZ)
+	tz := config.Timezone()
+	now := time.Now().In(tz)
+	target := time.Date(now.Year(), now.Month(), now.Day(), 4, 0, 0, 0, tz)
 	if !target.After(now) {
 		target = target.Add(24 * time.Hour)
 	}
@@ -1554,6 +1554,10 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 	devTok, devSrc, devPlat := p.ResolveDeviceTokenWithPlatformContext(ctx, a)
 	if devTok == "" && strings.ToLower(strings.TrimSpace(a.Realm)) != "intl" {
 		return nil, ErrMissingDeviceToken
+	}
+	if err := p.CheckDeviceTokenCollision(uid, devTok, devSrc); err != nil {
+		p.NoteError(uid, err.Error())
+		return nil, err
 	}
 	dtDiag := fmt.Sprintf("%s %s", devSrc, DeviceTokenFingerprint(devTok))
 	effPlat, effOS := protocol.AlignPlatformForDeviceToken(a.ClientPlatform, a.OS, devPlat, devTok != "")
@@ -1865,7 +1869,7 @@ func (p *Pool) Views() []AccountView {
 			status = "expired"
 		}
 
-		devTok, devTokSrc, devPlat := p.ResolveDeviceTokenWithPlatform(a)
+		devTok, devTokSrc, devPlat := p.ResolveDeviceTokenCached(a)
 		effPlat, effOS := protocol.AlignPlatformForDeviceToken(a.ClientPlatform, a.OS, devPlat, devTok != "")
 		turingMode := "linux_none"
 		switch {

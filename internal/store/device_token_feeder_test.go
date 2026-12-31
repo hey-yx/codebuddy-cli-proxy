@@ -255,6 +255,62 @@ func TestDeviceTokenUIDScopedFeederStatusAndTest(t *testing.T) {
 	}
 }
 
+func TestUnboundFactoryFeederAvoidsEmptyUIDProbe(t *testing.T) {
+	var sawEmptyUIDToken atomic.Bool
+	var sawOverview atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/overview":
+			sawOverview.Store(true)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ok":true,"machines":[]}`))
+		case "/api/dt/token":
+			if strings.TrimSpace(r.URL.Query().Get("uid")) == "" {
+				sawEmptyUIDToken.Store(true)
+				http.Error(w, `{"ok":false,"error":"accountUid required"}`, http.StatusServiceUnavailable)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ok":true,"token":"v3:factory-default-token","updatedAt":1800000000}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	pool, cfg, _ := newFeederPool(t)
+	feeders := []config.DeviceTokenFeeder{
+		{Name: "turing-device-factory", URL: srv.URL + "/api/dt/token", APIKey: "secret"},
+	}
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{DeviceTokenFeeders: &feeders, DefaultFeeder: ptrString("turing-device-factory")}); err != nil {
+		t.Fatalf("update settings: %v", err)
+	}
+	st := pool.DeviceTokenStatus()
+	if sawEmptyUIDToken.Load() {
+		t.Fatalf("status check must not send empty-UID probe to /api/dt/token")
+	}
+	if len(st.Feeders) != 1 || st.Feeders[0].Error != "待测试 / 尚未拉取" {
+		t.Fatalf("unexpected unbound factory status: %+v", st.Feeders)
+	}
+	ts := pool.TestFeeder(feeders[0])
+	if !sawOverview.Load() || sawEmptyUIDToken.Load() {
+		t.Fatalf("expected TestFeeder to probe /api/overview, overview=%v emptyUID=%v", sawOverview.Load(), sawEmptyUIDToken.Load())
+	}
+	if !ts.Ready || ts.Error != "" || ts.Masked != "factory" {
+		t.Fatalf("unexpected TestFeeder result: %+v", ts)
+	}
+	tok, src := pool.ResolveDeviceToken(&Account{UID: "u-default-1", Realm: "cn"})
+	if tok != "v3:factory-default-token" || src != "feeder:turing-device-factory" {
+		t.Fatalf("default factory resolve got (%q,%q)", tok, src)
+	}
+	stAfter := pool.DeviceTokenStatus()
+	if len(stAfter.Feeders) != 1 || !stAfter.Feeders[0].Ready || stAfter.Feeders[0].Length != len(tok) {
+		t.Fatalf("expected status to reuse latest cached factory token: %+v", stAfter.Feeders)
+	}
+}
+
+func ptrString(s string) *string { return &s }
+
 func TestDeviceTokenHTTPFeederUpdatedAtAndExpiry(t *testing.T) {
 	if DeviceTokenStaleSeconds != 360 {
 		t.Fatalf("expected DeviceTokenStaleSeconds=360, got %d", DeviceTokenStaleSeconds)
@@ -432,5 +488,55 @@ func TestFeederContextCancelAbortsImmediately(t *testing.T) {
 	tok2, src2, _ := pool.ResolveDeviceTokenWithPlatformContext(context.Background(), &Account{UID: "uid-slow", Realm: "cn"})
 	if tok2 != "v3:recovered-token" || src2 != "feeder:slow-fc" {
 		t.Fatalf("expected immediate retry after cancel, got tok=%q src=%q", tok2, src2)
+	}
+}
+
+func TestViewsAndResolveCachedNeverHitHTTPFeeder(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"ok":false,"error":"rate limit exceeded (2/min)"}`))
+	}))
+	defer srv.Close()
+
+	pool, cfg, _ := newFeederPool(t)
+	acc := &Account{UID: "c2ac5d93-2df8-4d4e-a3d4-b589b4f0c074", Realm: "cn", AccessToken: "ck_tok", Enabled: true}
+	if _, _, err := pool.Import([]*Account{acc}); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	feeders := []config.DeviceTokenFeeder{
+		{Name: "dt-c2ac5d93", URL: srv.URL + "/api/dt/link_tok", UIDs: []string{acc.UID}},
+	}
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{DeviceTokenFeeders: &feeders}); err != nil {
+		t.Fatalf("update settings: %v", err)
+	}
+
+	// Repeated Views() and ResolveDeviceTokenCached() must not trigger any outbound HTTP request.
+	for i := 0; i < 3; i++ {
+		_ = pool.Views()
+		tok, _, _ := pool.ResolveDeviceTokenCached(acc)
+		if tok != "" {
+			t.Fatalf("expected empty cached token before fetch, got %q", tok)
+		}
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("expected 0 HTTP hits from Views/ResolveDeviceTokenCached, got %d", got)
+	}
+
+	// Active TestFeeder must surface upstream 429 JSON error message.
+	ts := pool.TestFeeder(feeders[0])
+	if !strings.Contains(ts.Error, "429") || !strings.Contains(ts.Error, "rate limit exceeded (2/min)") {
+		t.Fatalf("expected upstream 429 detail to be surfaced, got %q", ts.Error)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("expected exactly 1 HTTP hit from TestFeeder, got %d", got)
+	}
+
+	// Even after error cache expires, Views() still must NOT re-fetch.
+	pool.ensureDeviceTokenCache().now = func() time.Time { return time.Now().Add(10 * time.Second) }
+	_ = pool.Views()
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("expected Views() not to retry after error cache TTL, got %d hits", got)
 	}
 }
