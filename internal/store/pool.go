@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/rand"
 	"net/http"
 	"os"
@@ -43,19 +44,19 @@ var (
 )
 
 type runtimeState struct {
-	mu             sync.Mutex
-	refreshMu      sync.Mutex
-	client         *http.Client
-	clientProxyURL string
-	inflight       int
-	balanceUntil   int64
-	lastCreditsAt  int64
-	lastSuccessAt  int64
-	lastErrorAt    int64
-	lastPersistAt   int64
-	nextHeartbeat   int64
-	configFetchedAt int64
-	hbFailures      int
+	mu                   sync.Mutex
+	refreshMu            sync.Mutex
+	client               *http.Client
+	clientProxyURL       string
+	inflight             int
+	balanceUntil         int64
+	lastCreditsAt        int64
+	lastSuccessAt        int64
+	lastErrorAt          int64
+	lastPersistAt        int64
+	nextHeartbeat        int64
+	configFetchedAt      int64
+	hbFailures           int
 	hbInFlight           bool
 	modelCooldowns       map[string]int64
 	modelCooldownStrikes map[string]int
@@ -300,7 +301,7 @@ func (p *Pool) presenceTick(ctx context.Context) {
 	p.mu.RLock()
 	var due []string
 	for uid, a := range p.accounts {
-		if !a.Enabled || a.Banned || a.RefreshRevoked || a.AccessToken == "" {
+		if !a.Enabled || a.Banned || a.RefreshRevoked || a.AccessToken == "" || a.IsDesktopChannel() {
 			continue
 		}
 		if a.ExpiresAt > 0 && a.ExpiresAt <= now {
@@ -342,6 +343,10 @@ func (p *Pool) PresenceBeat(ctx context.Context, uid string) (time.Duration, err
 		return presenceDefaultIntv, errors.New("账号不存在")
 	}
 	if !a.Enabled || a.Banned || a.RefreshRevoked || a.AccessToken == "" {
+		return presenceMaxBackoff, nil
+	}
+	if a.IsDesktopChannel() {
+		// The WorkBuddy desktop app has no CLI session report/heartbeat endpoints.
 		return presenceMaxBackoff, nil
 	}
 	cfg := p.cfg.Snapshot()
@@ -573,6 +578,7 @@ func (p *Pool) Import(accounts []*Account) (added, updated int, err error) {
 			continue
 		}
 		if prev, exists := p.accounts[incoming.UID]; exists {
+			credentialsChanged := incoming.RefreshToken != "" && incoming.RefreshToken != prev.RefreshToken
 			if prev.AddedAt > 0 {
 				incoming.AddedAt = prev.AddedAt
 			} else if incoming.AddedAt == 0 {
@@ -599,6 +605,9 @@ func (p *Pool) Import(accounts []*Account) (added, updated int, err error) {
 			if incoming.TuringChannel == "" && prev.TuringChannel != "" {
 				incoming.TuringChannel = prev.TuringChannel
 			}
+			if incoming.TuringFeeder == nil && prev.TuringFeeder != nil {
+				incoming.TuringFeeder = prev.TuringFeeder
+			}
 			if incoming.Credits == nil {
 				incoming.Credits = prev.Credits
 			} else if incoming.Credits.Size == 0 && prev.Credits != nil && prev.Credits.Size > 0 {
@@ -618,7 +627,7 @@ func (p *Pool) Import(accounts []*Account) (added, updated int, err error) {
 			if prev.DeviceName != "" && incoming.DeviceName == "" {
 				incoming.DeviceName = prev.DeviceName
 			}
-			if prev.DeviceReportedFP != "" && incoming.DeviceID == prev.DeviceID && incoming.DeviceName == prev.DeviceName && incoming.EnterpriseID == prev.EnterpriseID {
+			if !credentialsChanged && prev.DeviceReportedFP != "" && incoming.DeviceID == prev.DeviceID && incoming.DeviceName == prev.DeviceName && incoming.EnterpriseID == prev.EnterpriseID {
 				incoming.DeviceReportedFP = prev.DeviceReportedFP
 			}
 			ensureDeviceIdentity(incoming)
@@ -644,6 +653,14 @@ func (p *Pool) Import(accounts []*Account) (added, updated int, err error) {
 				}
 			}
 			p.accounts[incoming.UID] = incoming
+			if credentialsChanged {
+				if rt := p.runtime[incoming.UID]; rt != nil {
+					rt.mu.Lock()
+					rt.nextHeartbeat = 0
+					rt.configFetchedAt = 0
+					rt.mu.Unlock()
+				}
+			}
 			if err := p.saveAccount(incoming); err != nil {
 				return added, updated, err
 			}
@@ -1551,6 +1568,22 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 	}
 
 	cfg := p.cfg.Snapshot()
+	if a.IsDesktopChannel() {
+		url := protocol.DesktopRefreshURL()
+		if ov := strings.TrimRight(strings.TrimSpace(cfg.CNChatUpstream), "/"); ov != "" {
+			url = ov + protocol.RefreshPath
+		}
+		hdr := protocol.BuildDesktopRefreshHeaders(protocol.DesktopRefreshHeaderParams{
+			Domain:       a.Domain,
+			UID:          a.UID,
+			AccessToken:  a.AccessToken,
+			RefreshToken: a.RefreshToken,
+			EnterpriseID: a.EnterpriseID,
+			DeviceID:     a.DeviceID,
+			MachineID:    a.MachineID,
+		})
+		return p.refreshRequest(ctx, uid, a, url, hdr, "")
+	}
 	devTok, devSrc, devPlat := p.ResolveDeviceTokenWithPlatformContext(ctx, a)
 	if devTok == "" && strings.ToLower(strings.TrimSpace(a.Realm)) != "intl" {
 		return nil, ErrMissingDeviceToken
@@ -1575,7 +1608,11 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 		AuthRefreshSource: a.AuthRefreshSource,
 		DeviceToken:       devTok,
 	})
+	return p.refreshRequest(ctx, uid, a, url, hdr, dtDiag)
+}
 
+func (p *Pool) refreshRequest(ctx context.Context, uid string, a *Account, url string, hdr http.Header, dtDiag string) (*Account, error) {
+	rt := p.ensureRuntime(uid)
 	resp, err := p.DoRequest(ctx, a, http.MethodPost, url, hdr, []byte("{}"), 30*time.Second, false)
 	if err != nil {
 		p.NoteError(uid, "刷新失败: "+err.Error())
@@ -1693,20 +1730,39 @@ func (p *Pool) FetchCredits(ctx context.Context, uid string) (*CreditSummary, er
 	rt.lastCreditsAt = now
 	rt.mu.Unlock()
 	cfg := p.cfg.Snapshot()
+	desktop := a.IsDesktopChannel()
 	url := protocol.UpstreamBase(a.Realm, cfg.CNChatUpstream) + protocol.ResourceSummaryPath
+	if desktop {
+		url = protocol.DesktopBillingURL()
+		if ov := strings.TrimRight(strings.TrimSpace(cfg.CNChatUpstream), "/"); ov != "" {
+			url = ov + protocol.ResourceSummaryPath
+		}
+	}
 
 	doCall := func(tok string) (*http.Response, []byte, error) {
-		hdr := protocol.BuildBillingHeaders(protocol.BillingHeaderParams{
-			Realm:          a.Realm,
-			Domain:         a.Domain,
-			UID:            a.UID,
-			AccessToken:    tok,
-			EnterpriseID:   a.EnterpriseID,
-			ClientVersion:  a.ClientVersion,
-			ClientPlatform: a.ClientPlatform,
-			ClientProduct:  a.ClientProduct,
-			OS:             a.OS,
-		})
+		var hdr http.Header
+		if desktop {
+			hdr = protocol.BuildDesktopBillingHeaders(protocol.DesktopBillingHeaderParams{
+				Domain:       a.Domain,
+				UID:          a.UID,
+				AccessToken:  tok,
+				EnterpriseID: a.EnterpriseID,
+				DeviceID:     a.DeviceID,
+				MachineID:    a.MachineID,
+			})
+		} else {
+			hdr = protocol.BuildBillingHeaders(protocol.BillingHeaderParams{
+				Realm:          a.Realm,
+				Domain:         a.Domain,
+				UID:            a.UID,
+				AccessToken:    tok,
+				EnterpriseID:   a.EnterpriseID,
+				ClientVersion:  a.ClientVersion,
+				ClientPlatform: a.ClientPlatform,
+				ClientProduct:  a.ClientProduct,
+				OS:             a.OS,
+			})
+		}
 		resp, err := p.DoRequest(ctx, a, http.MethodPost, url, hdr, []byte("{}"), 20*time.Second, false)
 		if err != nil {
 			return nil, nil, err
@@ -1794,9 +1850,33 @@ func (p *Pool) FetchCredits(ctx context.Context, uid string) (*CreditSummary, er
 		UpdatedAt:  time.Now().Unix(),
 	}
 
+	const maxCreditHistory = 50
 	p.mu.Lock()
 	if live := p.accounts[uid]; live != nil {
+		prevRemain := 0.0
+		hasPrev := false
+		if n := len(live.CreditHistory); n > 0 {
+			prevRemain = live.CreditHistory[n-1].Remain
+			hasPrev = true
+		} else if live.Credits != nil {
+			prevRemain = live.Credits.Remain
+			hasPrev = true
+		}
+		item := CreditHistoryItem{
+			Remain:     summary.Remain,
+			Used:       summary.Used,
+			Size:       summary.Size,
+			IsPaidUser: summary.IsPaidUser,
+			At:         summary.UpdatedAt,
+		}
+		if hasPrev {
+			item.Delta = round2Signed(summary.Remain - prevRemain)
+		}
 		live.Credits = summary
+		live.CreditHistory = append(live.CreditHistory, item)
+		if len(live.CreditHistory) > maxCreditHistory {
+			live.CreditHistory = append([]CreditHistoryItem(nil), live.CreditHistory[len(live.CreditHistory)-maxCreditHistory:]...)
+		}
 		_ = p.saveAccount(live)
 	}
 	p.mu.Unlock()
@@ -1875,6 +1955,8 @@ func (p *Pool) Views() []AccountView {
 		switch {
 		case devTokSrc == "pushed_account" || devTokSrc == "file_token" || devTokSrc == "pushed_global" || devTokSrc == "own_token" || strings.HasPrefix(devTokSrc, "feeder:"):
 			turingMode = devTokSrc
+		case strings.HasPrefix(devTokSrc, "feeder_unavailable:"):
+			turingMode = "feeder_pending"
 		case strings.ToLower(strings.TrimSpace(a.Realm)) != "intl":
 			turingMode = "blocked_no_token"
 		case a.ClientPlatform == "windows" || a.ClientPlatform == "macos":
@@ -1934,6 +2016,7 @@ func (p *Pool) Views() []AccountView {
 			LastError:         lastErr,
 			LastErrorAt:       lastErrAt,
 			Credits:           a.Credits,
+			CreditHistory:     cloneCreditHistory(a.CreditHistory),
 			Note:              a.Note,
 			Inflight:          inflight,
 			BalanceUntil:      balUntil,
@@ -2027,6 +2110,19 @@ func round2(v float64) float64 {
 		return 0
 	}
 	return float64(int64(v*100+0.5)) / 100
+}
+
+func round2Signed(v float64) float64 {
+	return math.Round(v*100) / 100
+}
+
+func cloneCreditHistory(src []CreditHistoryItem) []CreditHistoryItem {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make([]CreditHistoryItem, len(src))
+	copy(out, src)
+	return out
 }
 
 func truncate(s string, max int) string {

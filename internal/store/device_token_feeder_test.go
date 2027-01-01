@@ -514,7 +514,10 @@ func TestViewsAndResolveCachedNeverHitHTTPFeeder(t *testing.T) {
 
 	// Repeated Views() and ResolveDeviceTokenCached() must not trigger any outbound HTTP request.
 	for i := 0; i < 3; i++ {
-		_ = pool.Views()
+		views := pool.Views()
+		if len(views) != 1 || views[0].TuringMode != "feeder_pending" {
+			t.Fatalf("expected feeder_pending for bound unfetched feeder, got %+v", views)
+		}
 		tok, _, _ := pool.ResolveDeviceTokenCached(acc)
 		if tok != "" {
 			t.Fatalf("expected empty cached token before fetch, got %q", tok)

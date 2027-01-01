@@ -148,7 +148,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			updated, rErr := s.pool.Refresh(r.Context(), acc.UID, true)
 			if rErr == nil {
 				acc = updated
-			} else if errors.Is(rErr, store.ErrMissingDeviceToken) {
+			} else if errors.Is(rErr, store.ErrMissingDeviceToken) || errors.Is(rErr, store.ErrDeviceTokenCollision) {
 				release()
 				tried[acc.UID] = true
 				lastErr = rErr.Error()
@@ -162,7 +162,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			release()
 			tried[acc.UID] = true
 			lastErr = err.Error()
-			if errors.Is(err, store.ErrMissingDeviceToken) {
+			if errors.Is(err, store.ErrMissingDeviceToken) || errors.Is(err, store.ErrDeviceTokenCollision) {
 				lastStatus = http.StatusServiceUnavailable
 			} else {
 				lastStatus = http.StatusBadGateway
@@ -364,6 +364,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			CachedTokens:        usage.CachedTokens,
 			CacheCreationTokens: usage.CacheCreationTokens,
 			ReasoningTokens:     usage.ReasoningTokens,
+			Credits:             usage.Credits,
 			Stream:              clientStream,
 			Error:               errMsg,
 		})
@@ -454,6 +455,33 @@ func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverr
 	msgID := protocol.UUIDv7Hex()
 	// Always build plain JSON here; DoRequest compresses via Node zlib.gzipSync
 	// when the Node bridge is active, or Go gzip when falling back to Go transport.
+	if acc.IsDesktopChannel() {
+		bodyBytes, err := protocol.BuildDesktopChatBody(payload, acc.UID, hm.ConversationID)
+		if err != nil {
+			return nil, msgID, err
+		}
+		url := protocol.DesktopChatURL()
+		if ov := strings.TrimRight(strings.TrimSpace(cnOverride), "/"); ov != "" {
+			url = ov + protocol.ChatPath
+		}
+		hdr := protocol.BuildDesktopChatHeaders(protocol.DesktopChatHeaderParams{
+			Domain:         acc.Domain,
+			UID:            acc.UID,
+			AccessToken:    acc.AccessToken,
+			EnterpriseID:   acc.EnterpriseID,
+			Arch:           acc.Arch,
+			DeviceID:       acc.DeviceID,
+			MachineID:      acc.MachineID,
+			ConversationID: hm.ConversationID,
+			TurnRequestID:  turnRequestID,
+			MessageID:      msgID,
+		})
+		resp, err := s.pool.DoRequestWithStyle(ctx, acc, http.MethodPost, url, hdr, bodyBytes, 5*time.Minute, false, true)
+		if err != nil {
+			return nil, msgID, err
+		}
+		return unwrapGzipResponse(resp), msgID, nil
+	}
 	bodyBytes, err := protocol.BuildChatBodyWithHarness(payload, acc.ClientVersion, hm, false)
 	if err != nil {
 		return nil, msgID, err
@@ -462,6 +490,10 @@ func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverr
 	devTok, devSrc, devPlat := s.pool.ResolveDeviceTokenWithPlatformContext(ctx, acc)
 	if devTok == "" && strings.ToLower(strings.TrimSpace(acc.Realm)) != "intl" {
 		return nil, msgID, store.ErrMissingDeviceToken
+	}
+	if err := s.pool.CheckDeviceTokenCollision(acc.UID, devTok, devSrc); err != nil {
+		log.Printf("[device-token] collision blocked: %v", err)
+		return nil, msgID, err
 	}
 	if devTok != "" {
 		log.Printf("[device-token] chat uid=%s src=%s %s plat=%s", acc.UID, devSrc, store.DeviceTokenFingerprint(devTok), devPlat)
@@ -488,6 +520,10 @@ func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverr
 	if err != nil {
 		return nil, msgID, err
 	}
+	return unwrapGzipResponse(resp), msgID, nil
+}
+
+func unwrapGzipResponse(resp *http.Response) *http.Response {
 	// Safely unwrap gzip-encoded upstream responses so 11140/error detection
 	// and SSE parsing never choke on compressed bytes when DisableCompression=true.
 	if strings.EqualFold(strings.TrimSpace(resp.Header.Get("Content-Encoding")), "gzip") && resp.Body != nil {
@@ -498,7 +534,7 @@ func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverr
 			resp.Header.Del("Content-Encoding")
 		}
 	}
-	return resp, msgID, nil
+	return resp
 }
 
 type gzipCloseReader struct {
@@ -521,7 +557,31 @@ type usageStats struct {
 	CachedTokens        int
 	CacheCreationTokens int
 	ReasoningTokens     int
+	Credits             float64
+	HasCredits          bool
 	TTFTMs              int64
+}
+
+func floatFromAny(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if n >= 0 {
+			return n, true
+		}
+	case int:
+		if n >= 0 {
+			return float64(n), true
+		}
+	case json.Number:
+		if f, err := n.Float64(); err == nil && f >= 0 {
+			return f, true
+		}
+	case string:
+		if f, err := strconv.ParseFloat(strings.TrimSpace(n), 64); err == nil && f >= 0 {
+			return f, true
+		}
+	}
+	return 0, false
 }
 
 func intFromAny(v any) int {
@@ -575,6 +635,13 @@ func extractUsage(u map[string]any, dst *usageStats) {
 	if details, ok := u["completion_tokens_details"].(map[string]any); ok {
 		if n := intFromAny(details["reasoning_tokens"]); n > 0 {
 			dst.ReasoningTokens = n
+		}
+	}
+	for _, key := range []string{"credit", "credits", "credit_cost", "used_credits", "consumed_credits"} {
+		if f, ok := floatFromAny(u[key]); ok && f > 0 {
+			dst.Credits = f
+			dst.HasCredits = true
+			break
 		}
 	}
 }

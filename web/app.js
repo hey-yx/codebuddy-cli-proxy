@@ -43,6 +43,7 @@
       "turing.own_token": "自有 Token",
       "turing.file_token": "共享文件 Token",
       "turing.blocked_no_token": "无图灵票（已拒发）",
+      "turing.feeder_pending": "已绑定取票源（待拉取）",
       "turing.error_100005": "Win/Mac -100005",
 
       "nav.aria": "主导航",
@@ -476,7 +477,7 @@
 
       "import.title": "导入账号 JSON",
       "import.dropZone": "点击选择 JSON 文件，或直接拖拽到这里",
-      "import.placeholder": "支持粘贴 account-oauth-hub 的 clean / 86json / workbuddy-accounts JSON",
+      "import.placeholder": "粘贴账号 JSON 内容（支持对象或数组）",
       "import.submit": "开始导入",
       "import.emptyErr": "请先粘贴或选择 JSON 文件",
       "import.done": "导入完成：新增 {added}，更新 {updated}",
@@ -512,9 +513,6 @@
       "feeders.pickedCount": "已选 {n}",
       "feeders.clearPicked": "清空",
       "feeders.boundToOther": "已绑 {name}",
-      "feeders.sealosPre": "没有现成服务器？可用 ",
-      "feeders.sealosLink": "Sealos 云平台",
-      "feeders.sealosPost": " 部署取票容器（邀请注册领 10 元奖励金）。",
       "feeders.guideTitle": "部署说明与常见问题",
       "feeders.guideDeployTitle": "部署位置",
       "feeders.guideDeployHtml": "任意可运行 <code>ops/turing-feeder</code> 或官方 SDK 的机器，无需与网关同机；开启 <code>FEEDER_HTTP_PORT</code> 与 <code>FEEDER_API_KEY</code> 后填 HTTP 地址即可。",
@@ -712,6 +710,7 @@
       "turing.own_token": "Own Token",
       "turing.file_token": "Shared File Token",
       "turing.blocked_no_token": "No Turing Token (Blocked)",
+      "turing.feeder_pending": "Feeder Bound (Pending Fetch)",
       "turing.error_100005": "Win/Mac -100005",
 
       "nav.aria": "Primary navigation",
@@ -1145,7 +1144,7 @@
 
       "import.title": "Import Accounts JSON",
       "import.dropZone": "Click to choose a JSON file, or drag & drop here",
-      "import.placeholder": "Paste clean / 86json / workbuddy-accounts JSON from account-oauth-hub",
+      "import.placeholder": "Paste account JSON (object or array)",
       "import.submit": "Import",
       "import.emptyErr": "Please paste or choose a JSON file first",
       "import.done": "Imported: {added} added, {updated} updated",
@@ -1181,9 +1180,6 @@
       "feeders.pickedCount": "{n} selected",
       "feeders.clearPicked": "Clear",
       "feeders.boundToOther": "Bound to {name}",
-      "feeders.sealosPre": "No spare server? Deploy a feeder container on ",
-      "feeders.sealosLink": "Sealos Cloud",
-      "feeders.sealosPost": " (invite bonus: ¥10 credit).",
       "feeders.guideTitle": "Deployment Guide & FAQ",
       "feeders.guideDeployTitle": "Where to host",
       "feeders.guideDeployHtml": "Any host that can run <code>ops/turing-feeder</code> or the official SDK—no need to co-locate with this gateway. Set <code>FEEDER_HTTP_PORT</code> and <code>FEEDER_API_KEY</code>, then enter its HTTP URL.",
@@ -1381,6 +1377,7 @@
       "turing.own_token": "Собственный токен",
       "turing.file_token": "Общий файловый токен",
       "turing.blocked_no_token": "Нет токена Turing (блокировка)",
+      "turing.feeder_pending": "Источник привязан (ожидает запроса)",
       "turing.error_100005": "Win/Mac -100005",
 
       "nav.aria": "Основная навигация",
@@ -1814,7 +1811,7 @@
 
       "import.title": "Импорт аккаунтов JSON",
       "import.dropZone": "Нажмите, чтобы выбрать JSON, или перетащите сюда",
-      "import.placeholder": "Вставьте clean / 86json / workbuddy-accounts JSON из account-oauth-hub",
+      "import.placeholder": "Вставьте JSON аккаунта (объект или массив)",
       "import.submit": "Импортировать",
       "import.emptyErr": "Сначала вставьте или выберите JSON-файл",
       "import.done": "Импортировано: добавлено {added}, обновлено {updated}",
@@ -1850,9 +1847,6 @@
       "feeders.pickedCount": "Выбрано: {n}",
       "feeders.clearPicked": "Очистить",
       "feeders.boundToOther": "Привязан к {name}",
-      "feeders.sealosPre": "Нет свободного сервера? Разверните контейнер на ",
-      "feeders.sealosLink": "Sealos Cloud",
-      "feeders.sealosPost": " (бонус по приглашению: ¥10).",
       "feeders.guideTitle": "Инструкция и частые вопросы",
       "feeders.guideDeployTitle": "Где размещать",
       "feeders.guideDeployHtml": "Любой сервер с <code>ops/turing-feeder</code> или официальным SDK, не обязательно рядом со шлюзом. Задайте <code>FEEDER_HTTP_PORT</code> и <code>FEEDER_API_KEY</code> и укажите HTTP-адрес.",
@@ -3118,6 +3112,10 @@
       const qLabel = qMs > 0
         ? (qMs >= 1000 ? `${(qMs / 1000).toFixed(1)}s` : `${qMs}ms`)
         : "";
+      const reqCr = Number(r.credits || 0);
+      const reqCrHtml = reqCr > 0
+        ? `<div class="muted" style="font-size:11px">${esc(fmtCredits(reqCr))} cr</div>`
+        : "";
       return `
         <tr>
           <td style="white-space:nowrap" class="muted">${esc(fmtTime(r.time))}</td>
@@ -3132,7 +3130,7 @@
             ${qLabel ? `<div class="muted" style="font-size:11px">${esc(t("requests.queuedMs", { wait: qLabel }))}</div>` : ""}
           </td>
           <td class="num hide-xs">${cacheCell}</td>
-          <td class="num hide-xs">${tokens ? esc(fmtNum(tokens)) : "—"}</td>
+          <td class="num hide-xs">${tokens ? esc(fmtNum(tokens)) : "—"}${reqCrHtml}</td>
         </tr>`;
     }).join("");
   }
@@ -3143,6 +3141,12 @@
     if (n >= 1000000) return `${(n / 1000000).toFixed(2)}M`;
     if (n >= 10000) return `${(n / 1000).toFixed(1)}K`;
     return fmtNum(n);
+  }
+
+  function fmtCredits(v) {
+    const n = Number(v || 0);
+    if (!Number.isFinite(n)) return "0";
+    return String(Number(n.toFixed(4)));
   }
 
   function cacheRateCell(rate) {
@@ -3292,18 +3296,20 @@
       return `<div class="usage-hero-empty">${esc(t("usage.emptyChart"))}</div>`;
     }
 
-    const isNarrow = window.innerWidth < 640;
-    const W = isNarrow ? 540 : 960;
+    const wrap = $("#usageHeroChart");
+    const measuredW = wrap ? Math.round(wrap.getBoundingClientRect().width) : 0;
+    const isNarrow = window.innerWidth < 640 || (measuredW > 0 && measuredW < 520);
+    const W = measuredW > 0 ? Math.max(320, measuredW) : (isNarrow ? 540 : 960);
     const H = isNarrow ? 210 : 252;
     const padL = 54;
-    const padR = metric === "requests" ? 44 : 18;
+    const padR = metric === "requests" ? 44 : 12;
     const padT = 16;
     const padB = 30;
     const innerW = W - padL - padR;
     const innerH = H - padT - padB;
     const n = pts.length;
     const stepX = innerW / n;
-    const barW = Math.max(4, Math.min(28, stepX * 0.62));
+    const barW = Math.max(6, Math.min(48, stepX * 0.68));
     const baseY = padT + innerH;
 
     let maxVal = 0;
@@ -3337,7 +3343,7 @@
     }).join("");
 
     // Sparse X-axis labels to avoid overlap
-    const maxLabels = isNarrow ? 5 : 8;
+    const maxLabels = isNarrow ? 5 : Math.max(8, Math.floor(innerW / 110));
     const labelStride = Math.max(1, Math.ceil(n / maxLabels));
     const xLabelsHTML = pts.map((p, i) => {
       if (i % labelStride !== 0 && i !== n - 1) return "";
@@ -3735,7 +3741,7 @@
               </td>
               <td class="num">
                 <div>${esc(fmtCompact(a.totalTokens || 0))}</div>
-                <div class="cell-sub" style="max-width:none">${esc(fmtCompact(a.promptTokens || 0))} / ${esc(fmtCompact(a.completionTokens || 0))}</div>
+                <div class="cell-sub" style="max-width:none">${esc(fmtCompact(a.promptTokens || 0))} / ${esc(fmtCompact(a.completionTokens || 0))}${Number(a.credits || 0) > 0 ? ` · ${esc(fmtCredits(a.credits))} cr` : ""}</div>
               </td>
               <td class="num">${cacheRateCell(a.cacheHitRate)}</td>
               <td class="num hide-xs">${esc(fmtNum(a.p50LatencyMs || 0))}ms <span class="muted">/ ${esc(fmtNum(a.p95LatencyMs || 0))}ms</span></td>
@@ -3771,7 +3777,7 @@
               </td>
               <td class="num">
                 <div>${esc(fmtCompact(m.totalTokens || 0))}</div>
-                <div class="cell-sub" style="max-width:none">${esc(fmtCompact(m.promptTokens || 0))} / ${esc(fmtCompact(m.completionTokens || 0))}</div>
+                <div class="cell-sub" style="max-width:none">${esc(fmtCompact(m.promptTokens || 0))} / ${esc(fmtCompact(m.completionTokens || 0))}${Number(m.credits || 0) > 0 ? ` · ${esc(fmtCredits(m.credits))} cr` : ""}</div>
               </td>
               <td class="num">${cacheRateCell(m.cacheHitRate)}</td>
               <td class="num hide-xs">${esc(fmtNum(m.p50LatencyMs || 0))}ms <span class="muted">/ ${esc(fmtNum(m.p95LatencyMs || 0))}ms</span></td>
@@ -3836,7 +3842,7 @@
       }
     }
     if (tokHint) {
-      tokHint.textContent = (sum.reasoningTokens || 0) > 0
+      const baseHint = (sum.reasoningTokens || 0) > 0
         ? t("stats.tokensHintReasoning", {
             in: fmtCompact(sum.promptTokens || 0),
             out: fmtCompact(sum.completionTokens || 0),
@@ -3846,6 +3852,9 @@
             in: fmtCompact(sum.promptTokens || 0),
             out: fmtCompact(sum.completionTokens || 0),
           });
+      tokHint.textContent = Number(sum.credits || 0) > 0
+        ? `${baseHint} · ${fmtCredits(sum.credits)} cr`
+        : baseHint;
     }
 
     const reqEl = $("#usageStatReqs");
@@ -4490,6 +4499,7 @@
     const statusMap = {};
     const stFeeders = (state.overview && state.overview.deviceTokenStatus && state.overview.deviceTokenStatus.feeders) || [];
     stFeeders.forEach((sf) => { statusMap[sf.name] = sf; });
+    const activeUIDs = new Set((state.accounts || []).map((a) => a.uid));
 
     const q = (state.feederSearch || "").trim().toLowerCase();
     const filter = state.feederStatusFilter || "all";
@@ -4504,7 +4514,7 @@
       if (filter === "error" && !isError) return false;
       if (filter === "disabled" && enabled) return false;
       if (q) {
-        const uids = Array.isArray(f.uids) ? f.uids : [];
+        const uids = (Array.isArray(f.uids) ? f.uids : []).filter((uid) => activeUIDs.has(uid));
         const hay = [
           f.name,
           f.url || "",
@@ -4553,7 +4563,7 @@
         stateText = isPendingErr ? t("feeders.statusPending") : sf.error;
       }
 
-      const uids = Array.isArray(f.uids) ? f.uids : [];
+      const uids = (Array.isArray(f.uids) ? f.uids : []).filter((uid) => activeUIDs.has(uid));
       const bindParts = [];
       let bindTitle = "";
       if (uids.length) {
@@ -4604,7 +4614,13 @@
   }
 
   function updateFeederPickedMeta() {
-    const n = state.feederSelectedUIDs ? state.feederSelectedUIDs.size : 0;
+    const activeUIDs = new Set((state.accounts || []).map((a) => a.uid));
+    let n = 0;
+    if (state.feederSelectedUIDs) {
+      state.feederSelectedUIDs.forEach((uid) => {
+        if (activeUIDs.has(uid)) n++;
+      });
+    }
     const countEl = $("#feederPickedCount");
     const clearBtn = $("#feederClearPickedBtn");
     if (countEl) countEl.textContent = n > 0 ? t("feeders.pickedCount", { n }) : "";
@@ -4679,7 +4695,10 @@
     $("#feederDefaultInput").checked = existing ? state.defaultFeeder === existing.name : !(state.deviceTokenFeeders || []).length;
     const feederDelBtn = $("#feederDeleteBtn");
     if (feederDelBtn) feederDelBtn.hidden = !existing;
-    state.feederSelectedUIDs = new Set(existing && Array.isArray(existing.uids) ? existing.uids : []);
+    const activeUIDs = new Set((state.accounts || []).map((a) => a.uid));
+    state.feederSelectedUIDs = new Set(
+      (existing && Array.isArray(existing.uids) ? existing.uids : []).filter((uid) => activeUIDs.has(uid))
+    );
     state.feederAccountSearch = "";
     const accSearchEl = $("#feederAccountSearch");
     if (accSearchEl) accSearchEl.value = "";
@@ -4774,6 +4793,21 @@
         const tier = acc.credits.isPaidUser ? t("drawer.kvPaid") : t("drawer.kvFree");
         const toneCls = cm.tone ? ` ${cm.tone}` : "";
         const pctLabel = cm.hasTotal ? `${Math.round(cm.pct)}%` : "—";
+        const hist = Array.isArray(acc.creditHistory) ? acc.creditHistory.slice(-6).reverse() : [];
+        const histHtml = hist.length
+          ? `<div class="drawer-credit-history">
+              ${hist.map((h) => {
+                const d = Number(h.delta || 0);
+                const dCls = d > 0 ? " is-pos" : (d < 0 ? " is-neg" : "");
+                const dText = d > 0 ? `+${fmtCredits(d)}` : (d < 0 ? fmtCredits(d) : "—");
+                return `<div class="drawer-credit-history-row">
+                  <span class="muted">${esc(fmtTime(h.at))}</span>
+                  <span class="drawer-credit-history-remain">${esc(fmtNum(h.remain))}</span>
+                  <span class="drawer-credit-history-delta${dCls}">${esc(dText)}</span>
+                </div>`;
+              }).join("")}
+            </div>`
+          : "";
         creditsCard.innerHTML = `
           <div class="drawer-credit-head">
             <div class="drawer-credit-title-row">
@@ -4798,7 +4832,8 @@
             </div>
           </div>
           ${!cm.hasTotal ? `<div class="drawer-credit-note">${esc(t("drawer.creditsTotalUnknownNote"))}</div>` : ""}
-          ${acc.credits.updatedAt ? `<div class="drawer-credit-foot">${esc(t("accounts.creditsUpdatedTip", { time: fmtTimeWithRel(acc.credits.updatedAt, "past") }))}</div>` : ""}`;
+          ${acc.credits.updatedAt ? `<div class="drawer-credit-foot">${esc(t("accounts.creditsUpdatedTip", { time: fmtTimeWithRel(acc.credits.updatedAt, "past") }))}</div>` : ""}
+          ${histHtml}`;
         creditsCard.hidden = false;
       } else {
         creditsCard.hidden = true;
@@ -4864,7 +4899,10 @@
     if (refreshSrcEl) refreshSrcEl.textContent = acc.authRefreshSource || "plugin";
     const pfRows = [];
     pfRows.push(kvRow(t("drawer.kvHasRefresh"), acc.hasRefreshToken ? t("drawer.kvYes") : t("drawer.kvNo"), acc.hasRefreshToken ? "is-success" : "is-warning"));
-    pfRows.push(kvRow(t("drawer.kvHasDevice"), acc.hasDeviceToken ? `${t("drawer.kvYes")} · ${turingText(acc.turingMode)}` : `${t("drawer.kvNo")} · ${turingText(acc.turingMode)}`));
+    const dtDisplay = acc.hasDeviceToken
+      ? `${t("drawer.kvYes")} · ${turingText(acc.turingMode)}`
+      : (acc.turingMode === "feeder_pending" ? turingText(acc.turingMode) : `${t("drawer.kvNo")} · ${turingText(acc.turingMode)}`);
+    pfRows.push(kvRow(t("drawer.kvHasDevice"), dtDisplay));
     pfRows.push(kvRow(t("drawer.kvClient"), `${acc.clientProduct || "—"} ${acc.clientVersion || ""}`.trim()));
     if (acc.authChannel) {
       pfRows.push(kvRow(t("drawer.kvAuthChannel"), acc.authChannel, isCliAcc ? "is-warning" : ""));

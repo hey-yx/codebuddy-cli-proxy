@@ -186,3 +186,46 @@ func TestHandleUsageStatsEmptyAndNilPool(t *testing.T) {
 		t.Fatalf("byStatus should be empty slice, not nil")
 	}
 }
+
+func TestExtractUsageAndStatsCredits(t *testing.T) {
+	var u1 usageStats
+	extractUsage(map[string]any{
+		"prompt_tokens":     float64(100),
+		"completion_tokens": float64(50),
+		"credit":            float64(0.125),
+	}, &u1)
+	if !u1.HasCredits || u1.Credits != 0.125 {
+		t.Fatalf("unexpected credits from float: %+v", u1)
+	}
+
+	var u2 usageStats
+	extractUsage(map[string]any{
+		"prompt_tokens":     float64(80),
+		"completion_tokens": float64(20),
+		"credit_cost":       "0.25",
+	}, &u2)
+	if !u2.HasCredits || u2.Credits != 0.25 {
+		t.Fatalf("unexpected credits from string: %+v", u2)
+	}
+
+	now := time.Date(2026, 12, 30, 14, 30, 0, 0, cnTZ)
+	logs := []RequestLog{
+		{Time: now.Unix(), Model: "m1", UID: "u1", Status: 200, PromptTokens: 100, CompletionTokens: 50, Credits: 0.125},
+		{Time: now.Unix(), Model: "m1", UID: "u1", Status: 200, PromptTokens: 80, CompletionTokens: 20, Credits: 0.25},
+		{Time: now.Unix(), Model: "m2", UID: "u2", Status: 200, PromptTokens: 40, CompletionTokens: 10},
+	}
+	res := computeUsageStatsWithFilters(logs, "today", "", "", nil, now)
+	sum := res["summary"].(usageBucket)
+	if sum.Credits != 0.375 || sum.CreditRequests != 2 {
+		t.Fatalf("unexpected summary credits: credits=%v creditRequests=%d", sum.Credits, sum.CreditRequests)
+	}
+	models := res["byModel"].([]modelUsageRow)
+	if len(models) != 2 || models[0].Model != "m1" || models[0].Credits != 0.375 || models[0].CreditRequests != 2 {
+		t.Fatalf("unexpected model credits: %+v", models)
+	}
+	series := res["series"].([]timeSeriesBucket)
+	last := series[len(series)-1]
+	if last.Credits != 0.375 {
+		t.Fatalf("unexpected series bucket credits: %v", last.Credits)
+	}
+}

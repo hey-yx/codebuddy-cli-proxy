@@ -44,9 +44,10 @@ type RequestLog struct {
 	PromptTokens        int    `json:"promptTokens"`
 	CompletionTokens    int    `json:"completionTokens"`
 	CachedTokens        int    `json:"cachedTokens,omitempty"`
-	CacheCreationTokens int    `json:"cacheCreationTokens,omitempty"`
-	ReasoningTokens     int    `json:"reasoningTokens,omitempty"`
-	Stream              bool   `json:"stream"`
+	CacheCreationTokens int     `json:"cacheCreationTokens,omitempty"`
+	ReasoningTokens     int     `json:"reasoningTokens,omitempty"`
+	Credits             float64 `json:"credits,omitempty"`
+	Stream              bool    `json:"stream"`
 	Error               string `json:"error,omitempty"`
 }
 

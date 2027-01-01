@@ -24,6 +24,15 @@ type CreditSummary struct {
 	UpdatedAt  int64   `json:"updatedAt"`
 }
 
+type CreditHistoryItem struct {
+	Remain     float64 `json:"remain"`
+	Used       float64 `json:"used"`
+	Size       float64 `json:"size"`
+	Delta      float64 `json:"delta,omitempty"`
+	IsPaidUser bool    `json:"isPaidUser,omitempty"`
+	At         int64   `json:"at"`
+}
+
 type Account struct {
 	UID               string         `json:"uid"`
 	Nickname          string         `json:"nickname,omitempty"`
@@ -35,6 +44,7 @@ type Account struct {
 	EnterpriseID      string         `json:"enterpriseId,omitempty"`
 	DeviceID          string         `json:"deviceId,omitempty"`
 	DeviceName        string         `json:"deviceName,omitempty"`
+	MachineID         string         `json:"machineId,omitempty"`
 	DeviceReportedFP  string         `json:"deviceReportedFp,omitempty"`
 	DeviceToken       string                    `json:"deviceToken,omitempty"`
 	TuringChannel     string                    `json:"turingChannel,omitempty"`
@@ -58,9 +68,10 @@ type Account struct {
 	RevokedAt         int64          `json:"revokedAt,omitempty"`
 	LastAuthError     string         `json:"lastAuthError,omitempty"`
 	LastRefreshedAt   int64          `json:"lastRefreshedAt,omitempty"`
-	LastSuccessAt     int64          `json:"lastSuccessAt,omitempty"`
-	Credits           *CreditSummary `json:"credits,omitempty"`
-	Note              string         `json:"note,omitempty"`
+	LastSuccessAt     int64               `json:"lastSuccessAt,omitempty"`
+	Credits           *CreditSummary      `json:"credits,omitempty"`
+	CreditHistory     []CreditHistoryItem `json:"creditHistory,omitempty"`
+	Note              string              `json:"note,omitempty"`
 	AddedAt           int64          `json:"addedAt"`
 	LastImportedAt    int64          `json:"lastImportedAt,omitempty"`
 	UpdatedAt         int64          `json:"updatedAt"`
@@ -101,9 +112,10 @@ type AccountView struct {
 	LastRefreshedAt   int64             `json:"lastRefreshedAt,omitempty"`
 	LastSuccessAt     int64             `json:"lastSuccessAt,omitempty"`
 	LastError         string            `json:"lastError,omitempty"`
-	LastErrorAt       int64             `json:"lastErrorAt,omitempty"`
-	Credits           *CreditSummary    `json:"credits,omitempty"`
-	Note              string            `json:"note,omitempty"`
+	LastErrorAt       int64               `json:"lastErrorAt,omitempty"`
+	Credits           *CreditSummary      `json:"credits,omitempty"`
+	CreditHistory     []CreditHistoryItem `json:"creditHistory,omitempty"`
+	Note              string              `json:"note,omitempty"`
 	Inflight          int               `json:"inflight"`
 	BalanceUntil      int64             `json:"balanceUntil,omitempty"`
 	ModelCooldowns    map[string]int64  `json:"modelCooldowns,omitempty"`
@@ -247,6 +259,23 @@ func (a *Account) IsCLIChannel() bool {
 		return true
 	}
 	return isCLIChannelToken(a.TuringChannel)
+}
+
+// IsDesktopChannel reports whether the account was authorized through the
+// WorkBuddy desktop channel and should speak the desktop protocol.
+func (a *Account) IsDesktopChannel() bool {
+	if a == nil {
+		return false
+	}
+	ch := strings.ToLower(strings.TrimSpace(a.AuthChannel))
+	if ch == "workbuddy" || ch == "desktop" || strings.Contains(ch, "desktop") {
+		return true
+	}
+	rev := strings.ToLower(strings.TrimSpace(a.ProtocolRev))
+	if strings.Contains(rev, "desktop") || strings.HasPrefix(rev, "workbuddy") {
+		return true
+	}
+	return false
 }
 
 func isOSPlatformName(raw string) bool {
@@ -678,6 +707,7 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 			EnterpriseID:      entID,
 			DeviceID:          pickFromLayers(layers, "deviceId", "device_id"),
 			DeviceName:        pickFromLayers(layers, "deviceName", "device_name"),
+			MachineID:         pickFromLayers(layers, "machineId", "machine_id"),
 			DeviceToken:       pickFromLayers(layers, "deviceToken", "device_token"),
 			TuringChannel:     strings.TrimSpace(pickFromLayers(layers, "turingChannel", "turing_channel")),
 			AuthChannel:       parseAuthChannel(layers, protocolRev),

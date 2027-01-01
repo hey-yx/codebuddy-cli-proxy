@@ -22,7 +22,6 @@ docker logs -f codebuddy-turing-feeder
 - 默认 `docker compose up -d` **不会**启动 `turing-feeder`，未准备依赖时不影响主网关运行。
 - `docker-compose.yml` 挂载的是**目录**（`./turing-token:/turing-token:ro`）而不是单文件，避免 `mv -f` 原子替换后容器内 inode 脱钩。
 - 也可在外部 Mac / Windows 机器运行 `scripts/device-token/generate.cjs --push http://<host>:20600 --api-key <key>` 远程推送。
-- 没有现成服务器？也可以用 [Sealos 云平台](https://sealos.cn/invite/9MQB9GEW) 部署（通过邀请链接注册可领 10 元奖励金，适合直接运行取票容器）。
 
 ## 3. 在控制台启用
 

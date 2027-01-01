@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"codebuddy-cli-proxy/internal/config"
 )
 
 type usageBucket struct {
@@ -21,6 +23,8 @@ type usageBucket struct {
 	CacheCreationTokens int     `json:"cacheCreationTokens"`
 	TotalTokens         int     `json:"totalTokens"`
 	CacheHitRate        float64 `json:"cacheHitRate"`
+	Credits             float64 `json:"credits,omitempty"`
+	CreditRequests      int     `json:"creditRequests,omitempty"`
 	AvgLatencyMs        int64   `json:"avgLatencyMs"`
 	P50LatencyMs        int64   `json:"p50LatencyMs"`
 	P95LatencyMs        int64   `json:"p95LatencyMs"`
@@ -62,6 +66,7 @@ type hourlyUsageRow struct {
 	CachedTokens     int     `json:"cachedTokens"`
 	CompletionTokens int     `json:"completionTokens"`
 	CacheHitRate     float64 `json:"cacheHitRate"`
+	Credits          float64 `json:"credits,omitempty"`
 }
 
 type timeSeriesBucket struct {
@@ -79,6 +84,7 @@ type timeSeriesBucket struct {
 	ReasoningTokens     int     `json:"reasoningTokens"`
 	TotalTokens         int     `json:"totalTokens"`
 	CacheHitRate        float64 `json:"cacheHitRate"`
+	Credits             float64 `json:"credits,omitempty"`
 	AvgLatencyMs        int64   `json:"avgLatencyMs"`
 	P50LatencyMs        int64   `json:"p50LatencyMs"`
 	P95LatencyMs        int64   `json:"p95LatencyMs"`
@@ -111,6 +117,10 @@ type filterModelOption struct {
 
 func round1(v float64) float64 {
 	return math.Round(v*10) / 10
+}
+
+func round4(v float64) float64 {
+	return math.Round(v*10000) / 10000
 }
 
 func calcCacheHitRate(promptTokens, cachedTokens, cacheCreationTokens int) float64 {
@@ -174,6 +184,10 @@ func (b *usageBucket) add(l RequestLog) {
 	b.ReasoningTokens += l.ReasoningTokens
 	b.CachedTokens += l.CachedTokens
 	b.CacheCreationTokens += l.CacheCreationTokens
+	if l.Credits > 0 {
+		b.Credits += l.Credits
+		b.CreditRequests++
+	}
 	if l.Stream {
 		b.StreamRequests++
 	}
@@ -213,6 +227,9 @@ func (b *usageBucket) finalize() {
 	}
 	b.TotalTokens = b.PromptTokens + b.CompletionTokens
 	b.CacheHitRate = calcCacheHitRate(b.PromptTokens, b.CachedTokens, b.CacheCreationTokens)
+	if b.Credits > 0 {
+		b.Credits = round4(b.Credits)
+	}
 }
 
 func (a *accountUsageRow) trackModel(modelKey string, l RequestLog) {
@@ -258,6 +275,9 @@ func (s *timeSeriesBucket) add(l RequestLog) {
 	s.CacheCreationTokens += l.CacheCreationTokens
 	s.CompletionTokens += l.CompletionTokens
 	s.ReasoningTokens += l.ReasoningTokens
+	if l.Credits > 0 {
+		s.Credits += l.Credits
+	}
 	if l.LatencyMs > 0 {
 		s.latencySum += l.LatencyMs
 		s.latencies = append(s.latencies, l.LatencyMs)
@@ -271,6 +291,9 @@ func (s *timeSeriesBucket) add(l RequestLog) {
 func (s *timeSeriesBucket) finalize() {
 	s.TotalTokens = s.PromptTokens + s.CompletionTokens
 	s.CacheHitRate = calcCacheHitRate(s.PromptTokens, s.CachedTokens, s.CacheCreationTokens)
+	if s.Credits > 0 {
+		s.Credits = round4(s.Credits)
+	}
 	if s.Requests > 0 {
 		s.AvgLatencyMs = s.latencySum / int64(s.Requests)
 	}
@@ -285,8 +308,8 @@ func (s *timeSeriesBucket) finalize() {
 	}
 }
 
-// cnTZ anchors "today" and hourly/daily labels to China time regardless of server TZ (docker is usually UTC).
-var cnTZ = time.FixedZone("CST", 8*3600)
+// cnTZ anchors "today" and hourly/daily labels to the configured timezone (CCP_TZ / TZ, default UTC+8).
+var cnTZ = config.Timezone()
 
 func startOfCNDay(t time.Time) time.Time {
 	lt := t.In(cnTZ)
@@ -538,6 +561,9 @@ func computeUsageStatsWithFilters(logs []RequestLog, rangeKey, uidFilter, modelF
 			hourly[idx].PromptTokens += l.PromptTokens
 			hourly[idx].CachedTokens += l.CachedTokens
 			hourly[idx].CompletionTokens += l.CompletionTokens
+			if l.Credits > 0 {
+				hourly[idx].Credits = round4(hourly[idx].Credits + l.Credits)
+			}
 		}
 
 		var sKey int64

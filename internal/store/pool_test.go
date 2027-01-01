@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -1083,6 +1084,92 @@ func TestImportCreditsMergePreservesLiveFetchTotal(t *testing.T) {
 	}
 }
 
+func TestImportNewRefreshTokenResetsDevicePresence(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := &Account{
+		UID:          "reauth-presence",
+		Realm:        "cn",
+		AccessToken:  testJWT,
+		RefreshToken: "rt-old",
+		DeviceID:     "dev-1",
+		DeviceName:   "DESKTOP-1",
+		DeviceReportedFP: deviceReportFingerprint(&Account{
+			UID:        "reauth-presence",
+			DeviceID:   "dev-1",
+			DeviceName: "DESKTOP-1",
+		}),
+		Enabled: true,
+	}
+	if _, _, err := p.Import([]*Account{first}); err != nil {
+		t.Fatalf("initial import: %v", err)
+	}
+	rt := p.ensureRuntime(first.UID)
+	rt.nextHeartbeat = time.Now().Add(time.Hour).Unix()
+	rt.configFetchedAt = time.Now().Unix()
+
+	second := *first
+	second.RefreshToken = "rt-new"
+	second.DeviceReportedFP = ""
+	if _, _, err := p.Import([]*Account{&second}); err != nil {
+		t.Fatalf("reauth import: %v", err)
+	}
+	got, _ := p.Get(first.UID)
+	if got.DeviceReportedFP != "" {
+		t.Fatalf("new credentials must require a fresh presence report, got %q", got.DeviceReportedFP)
+	}
+	if rt.nextHeartbeat != 0 || rt.configFetchedAt != 0 {
+		t.Fatalf("new credentials must make presence/config due immediately: next=%d cfg=%d", rt.nextHeartbeat, rt.configFetchedAt)
+	}
+}
+
+func TestImportPreservesBoundDeviceTokenFeeder(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enabled := true
+	first := &Account{
+		UID:          "reauth-feeder",
+		Realm:        "cn",
+		AccessToken:  testJWT,
+		RefreshToken: "rt-old",
+		DeviceToken:  "v3:" + strings.Repeat("a", 80),
+		TuringFeeder: &config.DeviceTokenFeeder{
+			Name:    "dt-reauth-feeder",
+			URL:     "https://hub.example/api/dt/abc",
+			Enabled: &enabled,
+		},
+		Enabled: true,
+	}
+	if _, _, err := p.Import([]*Account{first}); err != nil {
+		t.Fatalf("initial import: %v", err)
+	}
+	second := *first
+	second.RefreshToken = "rt-new"
+	second.DeviceToken = "v3:" + strings.Repeat("b", 80)
+	second.TuringFeeder = nil
+	if _, _, err := p.Import([]*Account{&second}); err != nil {
+		t.Fatalf("reauth import: %v", err)
+	}
+	got, _ := p.Get(first.UID)
+	if got.TuringFeeder == nil || got.TuringFeeder.Name != "dt-reauth-feeder" || got.TuringFeeder.URL != "https://hub.example/api/dt/abc" {
+		t.Fatalf("new credentials must keep the bound feeder, got %+v", got.TuringFeeder)
+	}
+}
+
 func TestFetchCreditsParsesStringAndNumberCapacities(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != protocol.ResourceSummaryPath {
@@ -1134,5 +1221,72 @@ func TestFetchCreditsParsesStringAndNumberCapacities(t *testing.T) {
 	}
 	if got.Size != 600 || got.Remain != 571.4 || got.Used != 28.6 || !got.IsPaidUser {
 		t.Fatalf("unexpected credits summary: %+v", got)
+	}
+	views := p.Views()
+	if len(views) != 1 || len(views[0].CreditHistory) != 1 {
+		t.Fatalf("expected 1 creditHistory entry, got %+v", views)
+	}
+	if views[0].CreditHistory[0].Remain != 571.4 || views[0].CreditHistory[0].Delta != 0 {
+		t.Fatalf("unexpected first creditHistory entry: %+v", views[0].CreditHistory[0])
+	}
+}
+
+func TestFetchCreditsRecordsHistoryDelta(t *testing.T) {
+	remain := "480.25"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != protocol.ResourceSummaryPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":0,"data":{"IsPaidUser":false,"Packages":[{"CycleTotalCapacity":"500","CycleRemainCapacity":"` + remain + `"}]}}`))
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cfg.UpdateSettings(config.SettingsPatch{
+		CNChatUpstream: &srv.URL,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.Import([]*Account{{
+		UID:            "hist-acc",
+		Realm:          "cn",
+		AccessToken:    testJWT,
+		Enabled:        true,
+		ExpiresAt:      time.Now().Unix() + 3600,
+		ClientPlatform: "linux",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := p.FetchCredits(context.Background(), "hist-acc"); err != nil {
+		t.Fatalf("first FetchCredits failed: %v", err)
+	}
+	// Reset cooldown to simulate a later manual refresh.
+	rt := p.ensureRuntime("hist-acc")
+	rt.mu.Lock()
+	rt.lastCreditsAt = 0
+	rt.mu.Unlock()
+	remain = "470"
+	if _, err := p.FetchCredits(context.Background(), "hist-acc"); err != nil {
+		t.Fatalf("second FetchCredits failed: %v", err)
+	}
+
+	views := p.Views()
+	if len(views) != 1 || len(views[0].CreditHistory) != 2 {
+		t.Fatalf("expected 2 creditHistory entries, got %+v", views)
+	}
+	last := views[0].CreditHistory[1]
+	if last.Remain != 470 || last.Delta != -10.25 {
+		t.Fatalf("expected remain=470 delta=-10.25, got %+v", last)
 	}
 }
