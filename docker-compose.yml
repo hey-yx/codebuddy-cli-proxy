@@ -1,9 +1,9 @@
 services:
-  codebuddy-cli-proxy:
+  workbuddy2api-pure:
     build:
       context: .
       dockerfile: Dockerfile.prebuilt
-    container_name: codebuddy-cli-proxy
+    container_name: workbuddy2api-pure
     restart: unless-stopped
     ports:
       - "127.0.0.1:20600:8790"
@@ -12,8 +12,8 @@ services:
       - ./turing-token:/turing-token:ro
     environment:
       - TZ=Asia/Shanghai
-      - CCP_LISTEN_ADDR=0.0.0.0:8790
-      - CCP_DATA_DIR=/data
+      - WBP_LISTEN_ADDR=0.0.0.0:8790
+      - WBP_DATA_DIR=/data
     env_file:
       - path: .env
         required: false

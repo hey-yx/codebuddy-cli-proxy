@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"codebuddy-cli-proxy/internal/config"
-	"codebuddy-cli-proxy/internal/protocol"
-	"codebuddy-cli-proxy/internal/proxy"
-	"codebuddy-cli-proxy/internal/store"
+	"workbuddy2api-pure/internal/config"
+	"workbuddy2api-pure/internal/protocol"
+	"workbuddy2api-pure/internal/proxy"
+	"workbuddy2api-pure/internal/store"
 )
 
 func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
@@ -52,13 +52,15 @@ func (s *Server) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAdminLogout(w http.ResponseWriter, r *http.Request) {
 	s.deleteSession(r)
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    "",
-		Path:     "/",
-		HttpOnly: true,
-		MaxAge:   -1,
-	})
+	for _, name := range []string{sessionCookieName, legacySessionCookieName} {
+		http.SetCookie(w, &http.Cookie{
+			Name:     name,
+			Value:    "",
+			Path:     "/",
+			HttpOnly: true,
+			MaxAge:   -1,
+		})
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -343,14 +345,32 @@ func (s *Server) handleTestAccount(w http.ResponseWriter, r *http.Request) {
 			acc = updated
 		}
 	}
+	// Optional body: {"prompt": "...", "maxTokens": n} lets automation tools vary
+	// the probe content (panel UI keeps sending an empty body => same as before).
+	prompt := "Hi"
+	maxTokens := 16
+	if r.Body != nil {
+		var body struct {
+			Prompt    string `json:"prompt"`
+			MaxTokens int    `json:"maxTokens"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err == nil {
+			if p := strings.TrimSpace(body.Prompt); p != "" {
+				prompt = p
+			}
+			if body.MaxTokens > 0 && body.MaxTokens <= 2048 {
+				maxTokens = body.MaxTokens
+			}
+		}
+	}
 	model := "deepseek-v4.1-flash"
 	if acc.Realm == "intl" {
 		model = "deepseek-v4.1-flash-sg"
 	}
 	payload := map[string]any{
 		"model":      model,
-		"messages":   []any{map[string]any{"role": "user", "content": "Hi"}},
-		"max_tokens": 16,
+		"messages":   []any{map[string]any{"role": "user", "content": prompt}},
+		"max_tokens": maxTokens,
 		"stream":     true,
 	}
 	start := time.Now()
@@ -407,6 +427,7 @@ func (s *Server) handleTestAccount(w http.ResponseWriter, r *http.Request) {
 		CachedTokens:        u.CachedTokens,
 		CacheCreationTokens: u.CacheCreationTokens,
 		ReasoningTokens:     u.ReasoningTokens,
+		Credits:             u.Credits,
 		Stream:              false,
 	})
 	if aErr != nil {
@@ -434,6 +455,24 @@ func (s *Server) handleClearHold(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&body)
 	s.pool.ClearHold(body.Realm)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleClearAccountCooldown(w http.ResponseWriter, r *http.Request) {
+	uid := strings.TrimSpace(r.PathValue("uid"))
+	if uid == "" {
+		writeJSONError(w, http.StatusBadRequest, "invalid_request", "缺少账号 uid")
+		return
+	}
+	var body struct {
+		Model string `json:"model"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&body)
+	cleared, err := s.pool.ClearModelCooldown(uid, body.Model)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "cleared": cleared})
 }
 
 func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request) {

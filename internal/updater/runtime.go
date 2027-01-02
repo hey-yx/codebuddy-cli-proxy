@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"workbuddy2api-pure/internal/config"
 )
 
 const DefaultDockerUpgradeHint = "docker compose pull && docker compose up -d"
@@ -35,7 +37,7 @@ func resolveExePath(override string) string {
 }
 
 func isRunningInContainer() bool {
-	if v := strings.ToLower(strings.TrimSpace(os.Getenv("CCP_IN_DOCKER"))); v == "1" || v == "true" || v == "yes" {
+	if v := strings.ToLower(config.Env("WBP_IN_DOCKER", "CCP_IN_DOCKER")); v == "1" || v == "true" || v == "yes" {
 		return true
 	}
 	if strings.TrimSpace(os.Getenv("KUBERNETES_SERVICE_HOST")) != "" {
@@ -64,7 +66,7 @@ func dirWritable(dir string) bool {
 	if dir == "" {
 		return false
 	}
-	f, err := os.CreateTemp(dir, ".ccp-write-test-*")
+	f, err := os.CreateTemp(dir, ".wbp-write-test-*")
 	if err != nil {
 		return false
 	}
@@ -100,7 +102,7 @@ func DetectRuntime(exeOverride string) RuntimeEnv {
 		return env
 	}
 
-	if v := strings.ToLower(strings.TrimSpace(os.Getenv("CCP_DISABLE_SELF_UPDATE"))); v == "1" || v == "true" || v == "yes" {
+	if v := strings.ToLower(config.Env("WBP_DISABLE_SELF_UPDATE", "CCP_DISABLE_SELF_UPDATE")); v == "1" || v == "true" || v == "yes" {
 		env.CanSelfUpdate = false
 		env.SelfUpdateReason = "disabled_by_env"
 		return env

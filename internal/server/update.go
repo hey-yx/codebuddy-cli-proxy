@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"codebuddy-cli-proxy/internal/updater"
+	"workbuddy2api-pure/internal/updater"
 )
 
 func (s *Server) SetUpdater(u *updater.Manager) {

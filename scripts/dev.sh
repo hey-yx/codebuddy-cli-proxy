@@ -34,7 +34,7 @@ fi
 DEV_ADDR="${DEV_ADDR:-127.0.0.1:8790}"
 DEV_DATA_DIR="${DEV_DATA_DIR:-./data}"
 
-echo "Starting codebuddy-cli-proxy in hot-reload mode:"
+echo "Starting workbuddy2api-pure in hot-reload mode:"
 echo "  air      : $AIR_BIN"
 echo "  addr     : http://$DEV_ADDR/"
 echo "  data dir : $DEV_DATA_DIR"

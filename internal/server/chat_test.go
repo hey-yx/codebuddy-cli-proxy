@@ -3,19 +3,21 @@ package server
 import (
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"codebuddy-cli-proxy/internal/config"
-	"codebuddy-cli-proxy/internal/protocol"
-	"codebuddy-cli-proxy/internal/proxy"
-	"codebuddy-cli-proxy/internal/store"
+	"workbuddy2api-pure/internal/config"
+	"workbuddy2api-pure/internal/protocol"
+	"workbuddy2api-pure/internal/proxy"
+	"workbuddy2api-pure/internal/store"
 )
 
 func TestAggregateSSEContentAndTools(t *testing.T) {
@@ -798,5 +800,189 @@ func TestParseRetryAfterSecondsAndHTTPDate(t *testing.T) {
 	}
 	if d, ok := parseRetryAfter("not-a-date"); ok || d != 0 {
 		t.Fatalf("invalid value should return (0, false), got (%v, %v)", d, ok)
+	}
+}
+
+func TestUpstream6004ResetWallClockPersistsAndEmitsHeaders(t *testing.T) {
+	resetTime := time.Now().In(config.Timezone()).Add(6 * time.Hour).Truncate(time.Second)
+	resetStr := resetTime.Format("2006-01-02 15:04:05")
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var reader io.Reader = r.Body
+		if strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip") {
+			zr, err := gzip.NewReader(r.Body)
+			if err == nil {
+				defer zr.Close()
+				reader = zr
+			}
+		}
+		var body map[string]any
+		_ = json.NewDecoder(reader).Decode(&body)
+		if body["model"] == "deepseek-v4.1-flash" {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = fmt.Fprintf(w, `{"code":6004,"msg":"您的使用量已超出频率限制，将在 %s UTC+8 重置"}`, resetStr)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"id\":\"1\",\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"))
+	}))
+	defer mock.Close()
+
+	srv, apiKey := newChatTestServer(t, mock.URL, []*store.Account{
+		{UID: "c1", Realm: "cn", AccessToken: "t1", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"hi"}],"stream":false}`))
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	wantEpoch := strconv.FormatInt(resetTime.Unix(), 10)
+	if got := rec.Header().Get("X-RateLimit-Reset"); got != wantEpoch {
+		t.Fatalf("expected X-RateLimit-Reset=%s, got %q", wantEpoch, got)
+	}
+	wantISO := resetTime.UTC().Format(time.RFC3339)
+	if got := rec.Header().Get("X-RateLimit-Reset-At"); got != wantISO {
+		t.Fatalf("expected X-RateLimit-Reset-At=%s, got %q", wantISO, got)
+	}
+	if !strings.Contains(rec.Body.String(), "resets at "+wantISO) {
+		t.Fatalf("expected body to include resets at %s, got %s", wantISO, rec.Body.String())
+	}
+	if got := rec.Header().Get("Retry-After"); got != "120" {
+		t.Fatalf("expected Retry-After capped at 120, got %q", got)
+	}
+
+	// Sibling model on the same account should still succeed.
+	req2 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"glm-5.3-flash","messages":[{"role":"user","content":"hi"}],"stream":false}`))
+	req2.Header.Set("Authorization", "Bearer "+apiKey)
+	rec2 := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("expected sibling model 200, got %d body=%s", rec2.Code, rec2.Body.String())
+	}
+}
+
+func TestUpstream14003RetryPolicyBodyUsedWhenHeaderMissing(t *testing.T) {
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"code":14003,"msg":"too many requests","retry_policy":{"retry":true,"retry_after":47}}`))
+	}))
+	defer mock.Close()
+
+	srv, apiKey := newChatTestServer(t, mock.URL, []*store.Account{
+		{UID: "s1", Realm: "cn", AccessToken: "t1", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"hi"}],"stream":false}`))
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	ra, _ := strconv.Atoi(rec.Header().Get("Retry-After"))
+	if ra < 45 || ra > 48 {
+		t.Fatalf("expected Retry-After ~47s from retry_policy.retry_after, got %q", rec.Header().Get("Retry-After"))
+	}
+	views := srv.pool.Views()
+	if len(views) != 1 || len(views[0].ModelCooldownDetails) != 1 {
+		t.Fatalf("expected 1 cooldown detail, got %+v", views)
+	}
+	if det := views[0].ModelCooldownDetails[0]; det.Code != 14003 || det.IsCap {
+		t.Fatalf("expected code=14003 isCap=false, got %+v", det)
+	}
+}
+
+func TestSwitchCooldownDoesNotMaskReason(t *testing.T) {
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"code":14003,"msg":"too many requests","retry_policy":{"retry":true,"retry_after":60}}`))
+	}))
+	defer mock.Close()
+
+	srv, apiKey := newChatTestServer(t, mock.URL, []*store.Account{
+		{UID: "a1", Realm: "cn", AccessToken: "t1", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+		{UID: "a2", Realm: "cn", AccessToken: "t2", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+	})
+	mode := "single_active"
+	cool := 60
+	if _, err := srv.cfg.UpdateSettings(config.SettingsPatch{ScheduleMode: &mode, SwitchCooldownSeconds: &cool}); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"hi"}],"stream":false}`))
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "切号冷却") {
+		t.Fatalf("expected switch cooldown reason in error body, got %s", rec.Body.String())
+	}
+}
+
+func TestNon429DoesNotEmitResetHeader(t *testing.T) {
+	resetStr := time.Now().In(config.Timezone()).Add(4 * time.Hour).Format("2006-01-02 15:04:05")
+	var calls atomic.Int32
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = fmt.Fprintf(w, `{"code":6004,"msg":"将在 %s UTC+8 重置"}`, resetStr)
+			return
+		}
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte(`{"error":"upstream down"}`))
+	}))
+	defer mock.Close()
+
+	srv, apiKey := newChatTestServer(t, mock.URL, []*store.Account{
+		{UID: "n1", Realm: "cn", AccessToken: "t1", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+		{UID: "n2", Realm: "cn", AccessToken: "t2", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+	})
+	mode := "round_robin"
+	if _, err := srv.cfg.UpdateSettings(config.SettingsPatch{ScheduleMode: &mode}); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"hi"}],"stream":false}`))
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 from second account, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("X-RateLimit-Reset"); got != "" {
+		t.Fatalf("non-429 response must not carry X-RateLimit-Reset, got %q", got)
+	}
+	if got := rec.Header().Get("X-RateLimit-Reset-At"); got != "" {
+		t.Fatalf("non-429 response must not carry X-RateLimit-Reset-At, got %q", got)
+	}
+	if strings.Contains(rec.Body.String(), "resets at ") {
+		t.Fatalf("non-429 body must not include resets at note, got %s", rec.Body.String())
+	}
+}
+
+func TestAdminClearAccountCooldownEndpoint(t *testing.T) {
+	srv, _ := newChatTestServer(t, "http://127.0.0.1:1", []*store.Account{
+		{UID: "adm-c1", Realm: "cn", AccessToken: "t1", Enabled: true, ExpiresAt: time.Now().Unix() + 3600, ClientPlatform: "linux"},
+	})
+	srv.pool.NoteModelCapCooldown("adm-c1", "deepseek-v4.1-flash", time.Now().Unix()+3600, 6004, true, "cap")
+
+	req := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/adm-c1/cooldowns/clear", strings.NewReader(`{"model":"deepseek-v4.1-flash"}`))
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: srv.createSession()})
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"cleared":1`) {
+		t.Fatalf("expected cleared:1, got %s", rec.Body.String())
+	}
+	if views := srv.pool.Views(); len(views) != 1 || views[0].Status != "ready" {
+		t.Fatalf("expected account ready after clear, got %+v", views)
 	}
 }

@@ -1,6 +1,6 @@
 # Turing Feeder（每 3 分钟刷新 `X-Device-Token` · CN CLI `109137`）
 
-`codebuddy-cli-proxy` 镜像本身**不包含**官方闭源 `turing-sdk`、`node.exe` 或 Wine，也不会伪造假 token。
+`workbuddy2api-pure` 镜像本身**不包含**官方闭源 `turing-sdk`、`node.exe` 或 Wine，也不会伪造假 token。
 这个可选 sidecar 容器用于每 **300 秒**调用官方 Windows 版 CodeBuddy CLI `vendor/turing/win32-x64/` 生成真实 `v3:...` 令牌（`channelId=109137`，上限 **128 KiB**），并**原子写入**挂载目录里的 `device-token.txt`（网关进程内 TTL 为 **5 秒**，自动热读）。
 
 ## 1. 准备闭源依赖
@@ -26,7 +26,7 @@ docker logs -f codebuddy-turing-feeder
 ## 3. 在控制台启用
 
 1. 打开控制台 **配置与接入 → 网关策略 → 设备 Token 文件 (X-Device-Token)**。
-2. 填入容器内路径：`/turing-token/device-token.txt`（或使用环境变量 `CCP_DEVICE_TOKEN_FILE=/turing-token/device-token.txt`）。
+2. 填入容器内路径：`/turing-token/device-token.txt`（或使用环境变量 `WBP_DEVICE_TOKEN_FILE=/turing-token/device-token.txt`，兼容旧名 `CCP_DEVICE_TOKEN_FILE`）。
 3. 「国际版也启用」默认保持关闭。
 4. 点击 **保存策略** → **重新加载**，确认状态行显示脱敏预览（如 `v3:xxx…xxxx`）与字节长度。
 

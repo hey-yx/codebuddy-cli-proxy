@@ -1,6 +1,16 @@
 (() => {
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+  // Derive mount prefix dynamically so the UI works at "/" and subpaths like "/wbp/" or "/ccp/".
+  const BASE_PATH = location.pathname.replace(/\/index\.html$/i, "").replace(/\/+$/, "");
+  const apiUrl = (url) => (typeof url === "string" && url.startsWith("/") ? BASE_PATH + url : url);
+  const getPref = (key) => {
+    const val = localStorage.getItem("wbp_" + key);
+    return val !== null ? val : localStorage.getItem("ccp_" + key);
+  };
+  const setPref = (key, val) => {
+    localStorage.setItem("wbp_" + key, val);
+  };
 
   const I18N = {
     "zh-CN": {
@@ -92,6 +102,15 @@
       "accounts.creditsRemainOnlyTip": "仅含导入剩余积分 {remain}（总额未知）· 更新于 {time}",
       "accounts.creditsRemainOnlyNoTime": "仅含导入剩余积分 {remain}（总额未知）",
       "accounts.coolUntil": "至 {time}",
+      "accounts.pausedModel": "{model} 暂停使用 · {tag} · {time}恢复",
+      "accounts.pausedCompact": "{tag} · {time}恢复",
+      "accounts.otherModelsOk": "其他模型仍可用",
+      "accounts.clearCooldown": "解除",
+      "accounts.cooldownCleared": "已解除 {model} 限流冷却",
+      "accounts.pausedMore": "+{n}",
+      "accounts.rateLimitTag": "429 限流",
+      "accounts.rateLimitTagCode": "429 限流 ({code})",
+      "accounts.rateLimitHitAt": "触发于 {time}",
       "accounts.emptyNone": "暂无账号，点击「导入账号」粘贴 account-oauth-hub 导出的 JSON。",
       "accounts.emptyFiltered": "没有符合当前筛选条件的账号。",
       "accounts.direct": "直连",
@@ -257,7 +276,7 @@
       "update.stageReconnecting": "正在等待新版本上线…",
       "update.reasonDocker": "当前运行在 Docker / 容器环境中，请通过重建/拉取镜像更新：",
       "update.reasonReadonly": "当前可执行文件所在目录不可写，无法原地替换，请手动更新或使用容器升级：",
-      "update.reasonDisabled": "已通过环境变量 CCP_DISABLE_SELF_UPDATE 禁用原地自动更新。",
+      "update.reasonDisabled": "已通过环境变量 WBP_DISABLE_SELF_UPDATE 禁用原地自动更新。",
       "update.reasonPlatform": "当前平台暂不支持一键原地更新，请前往发布页手动下载。",
       "update.confirmTitle": "确认更新到 v{ver}？",
       "update.confirmBody": "将从 GitHub Release 下载校验更新包，替换当前程序并自动重启服务（通常中断 1～3 秒）。账号与配置数据不会丢失。",
@@ -452,6 +471,7 @@
       "drawer.relMinAgo": "{n}分钟前",
       "drawer.relHourAgo": "{n}小时前",
       "drawer.relDayAgo": "{n}天前",
+      "drawer.relSecLeft": "剩 {n}秒",
       "drawer.relMinLeft": "剩 {n}分钟",
       "drawer.relHourLeft": "剩 {n}小时",
       "drawer.relDayLeft": "剩 {n}天",
@@ -599,6 +619,17 @@
       "usage.resetFilters": "重置筛选",
       "usage.statTokens": "总 Token 消耗",
       "usage.statLatency": "响应耗时 P50",
+      "usage.statCredits": "积分消耗",
+      "usage.colCredits": "积分 (已用 / 剩余)",
+      "usage.colCreditsUsed": "已用",
+      "usage.sortCredits": "按积分消耗",
+      "usage.metricCredits": "积分",
+      "usage.statCreditsHint": "{n} 条计费请求 · 均价 {avg} cr/次",
+      "usage.statCreditsNone": "所选范围内没有带积分的请求",
+      "usage.statCreditsZero": "命中免费模型，不扣积分",
+      "usage.legendCredits": "积分",
+      "usage.tooltipCredits": "积分",
+      "usage.tooltipCreditReqs": "计费请求",
       "usage.latencyHint": "P95 {p95}ms · 平均 TTFT {ttft}ms",
       "usage.latencyHintNoTtft": "P95 {p95}ms · 峰值 {max}ms",
       "usage.trendTitle": "消耗与性能趋势",
@@ -765,6 +796,15 @@
       "accounts.creditsRemainOnlyTip": "Imported remaining balance only: {remain} (total unknown) · Updated {time}",
       "accounts.creditsRemainOnlyNoTime": "Imported remaining balance only: {remain} (total unknown)",
       "accounts.coolUntil": "until {time}",
+      "accounts.pausedModel": "{model} paused · {tag} · resets {time}",
+      "accounts.pausedCompact": "{tag} · resets {time}",
+      "accounts.otherModelsOk": "other models remain available",
+      "accounts.clearCooldown": "Clear",
+      "accounts.cooldownCleared": "Cleared cooldown for {model}",
+      "accounts.pausedMore": "+{n}",
+      "accounts.rateLimitTag": "429 limit",
+      "accounts.rateLimitTagCode": "429 limit ({code})",
+      "accounts.rateLimitHitAt": "hit at {time}",
       "accounts.emptyNone": "No accounts yet. Click Import and paste JSON exported from account-oauth-hub.",
       "accounts.emptyFiltered": "No accounts match the current filters.",
       "accounts.direct": "Direct",
@@ -924,7 +964,7 @@
       "update.stageReconnecting": "Waiting for the new version to come online…",
       "update.reasonDocker": "Running inside Docker / container. Please upgrade by pulling or rebuilding the image:",
       "update.reasonReadonly": "Binary directory is not writable. In-place self-update is disabled; upgrade manually:",
-      "update.reasonDisabled": "In-place self-update is disabled via CCP_DISABLE_SELF_UPDATE.",
+      "update.reasonDisabled": "In-place self-update is disabled via WBP_DISABLE_SELF_UPDATE.",
       "update.reasonPlatform": "One-click self-update is not supported on this platform. Download manually from Releases.",
       "update.confirmTitle": "Update to v{ver}?",
       "update.confirmBody": "The binary will be downloaded, SHA-256 verified, replaced, and restarted (~1–3s interruption). Accounts and settings are preserved.",
@@ -1119,6 +1159,7 @@
       "drawer.relMinAgo": "{n}m ago",
       "drawer.relHourAgo": "{n}h ago",
       "drawer.relDayAgo": "{n}d ago",
+      "drawer.relSecLeft": "{n}s left",
       "drawer.relMinLeft": "{n}m left",
       "drawer.relHourLeft": "{n}h left",
       "drawer.relDayLeft": "{n}d left",
@@ -1266,6 +1307,17 @@
       "usage.resetFilters": "Reset filters",
       "usage.statTokens": "Total Tokens",
       "usage.statLatency": "P50 Latency",
+      "usage.statCredits": "Credits Used",
+      "usage.colCredits": "Credits (used / left)",
+      "usage.colCreditsUsed": "used",
+      "usage.sortCredits": "By credits used",
+      "usage.metricCredits": "Credits",
+      "usage.statCreditsHint": "{n} billed requests · avg {avg} cr/req",
+      "usage.statCreditsNone": "No requests with credits in range",
+      "usage.statCreditsZero": "Free models, no credits charged",
+      "usage.legendCredits": "Credits",
+      "usage.tooltipCredits": "Credits",
+      "usage.tooltipCreditReqs": "Billed reqs",
       "usage.latencyHint": "P95 {p95}ms · Avg TTFT {ttft}ms",
       "usage.latencyHintNoTtft": "P95 {p95}ms · Max {max}ms",
       "usage.trendTitle": "Usage & Performance Trend",
@@ -1432,6 +1484,15 @@
       "accounts.creditsRemainOnlyTip": "Только импортированный остаток: {remain} (итог неизвестен) · Обновлено {time}",
       "accounts.creditsRemainOnlyNoTime": "Только импортированный остаток: {remain} (итог неизвестен)",
       "accounts.coolUntil": "до {time}",
+      "accounts.pausedModel": "{model} на паузе · {tag} · до {time}",
+      "accounts.pausedCompact": "{tag} · до {time}",
+      "accounts.otherModelsOk": "другие модели доступны",
+      "accounts.clearCooldown": "Снять",
+      "accounts.cooldownCleared": "Охлаждение для {model} снято",
+      "accounts.pausedMore": "+{n}",
+      "accounts.rateLimitTag": "429 лимит",
+      "accounts.rateLimitTagCode": "429 лимит ({code})",
+      "accounts.rateLimitHitAt": "в {time}",
       "accounts.emptyNone": "Аккаунтов пока нет. Нажмите «Импорт» и вставьте JSON из account-oauth-hub.",
       "accounts.emptyFiltered": "Нет аккаунтов по выбранным фильтрам.",
       "accounts.direct": "Напрямую",
@@ -1591,7 +1652,7 @@
       "update.stageReconnecting": "Ожидание запуска новой версии…",
       "update.reasonDocker": "Запущено в Docker / контейнере. Обновите образ командой:",
       "update.reasonReadonly": "Каталог бинарника недоступен для записи. Обновите вручную:",
-      "update.reasonDisabled": "Автообновление отключено через CCP_DISABLE_SELF_UPDATE.",
+      "update.reasonDisabled": "Автообновление отключено через WBP_DISABLE_SELF_UPDATE.",
       "update.reasonPlatform": "Самообновление не поддерживается на этой платформе. Скачайте релиз вручную.",
       "update.confirmTitle": "Обновить до v{ver}?",
       "update.confirmBody": "Файл будет загружен, проверен по SHA-256, заменён и перезапущен (пауза ~1–3 сек). Аккаунты и настройки сохранятся.",
@@ -1786,6 +1847,7 @@
       "drawer.relMinAgo": "{n} мин назад",
       "drawer.relHourAgo": "{n} ч назад",
       "drawer.relDayAgo": "{n} дн назад",
+      "drawer.relSecLeft": "ост. {n} с",
       "drawer.relMinLeft": "ост. {n} мин",
       "drawer.relHourLeft": "ост. {n} ч",
       "drawer.relDayLeft": "ост. {n} дн",
@@ -1933,6 +1995,17 @@
       "usage.resetFilters": "Сбросить",
       "usage.statTokens": "Всего токенов",
       "usage.statLatency": "Задержка P50",
+      "usage.statCredits": "Потрачено кредитов",
+      "usage.colCredits": "Кредиты (потрачено / остаток)",
+      "usage.colCreditsUsed": "потрачено",
+      "usage.sortCredits": "По потраченным кредитам",
+      "usage.metricCredits": "Кредиты",
+      "usage.statCreditsHint": "{n} платных запросов · в среднем {avg} кр/зап",
+      "usage.statCreditsNone": "Нет запросов с кредитами за период",
+      "usage.statCreditsZero": "Бесплатные модели, кредиты не списываются",
+      "usage.legendCredits": "Кредиты",
+      "usage.tooltipCredits": "Кредиты",
+      "usage.tooltipCreditReqs": "Платные запросы",
       "usage.latencyHint": "P95 {p95}мс · Ср. TTFT {ttft}мс",
       "usage.latencyHintNoTtft": "P95 {p95}мс · Пик {max}мс",
       "usage.trendTitle": "Тренд расхода и задержек",
@@ -2009,7 +2082,7 @@
   const LANG_LABELS = { "zh-CN": "中文", en: "EN", ru: "RU" };
 
   function detectDefaultLang() {
-    const saved = localStorage.getItem("ccp_lang");
+    const saved = getPref("lang");
     if (SUPPORTED_LANGS.includes(saved)) return saved;
     const raw = (Array.isArray(navigator.languages) && navigator.languages.length
       ? navigator.languages[0]
@@ -2021,7 +2094,7 @@
   }
 
   function loadRefreshSec() {
-    const raw = localStorage.getItem("ccp_log_refresh");
+    const raw = getPref("log_refresh");
     if (raw === null) return 5;
     const n = Number(raw);
     return [0, 2, 5, 10, 30].includes(n) ? n : 5;
@@ -2030,17 +2103,17 @@
   const state = {
     lang: detectDefaultLang(),
     view: "accounts",
-    accessTab: localStorage.getItem("ccp_access_tab") || "general",
-    statsRange: localStorage.getItem("ccp_stats_range") || "24h",
+    accessTab: getPref("access_tab") || "general",
+    statsRange: getPref("stats_range") || "24h",
     stats: null,
-    usageViewTab: localStorage.getItem("ccp_usage_view_tab") === "requests" ? "requests" : "overview",
-    usageRange: localStorage.getItem("ccp_usage_range") || "24h",
+    usageViewTab: getPref("usage_view_tab") === "requests" ? "requests" : "overview",
+    usageRange: getPref("usage_range") || "24h",
     usageUID: "",
     usageModel: "",
-    usageMetric: localStorage.getItem("ccp_usage_metric") || "tokens",
+    usageMetric: getPref("usage_metric") || "tokens",
     usageRankBy: "tokens",
     usageRankExpanded: false,
-    usageDetailTab: localStorage.getItem("ccp_usage_detail_tab") || "accounts",
+    usageDetailTab: getPref("usage_detail_tab") || "accounts",
     usageDetailSort: "tokens",
     usageDetailSearch: "",
     usageStats: null,
@@ -2052,7 +2125,7 @@
     requestsRetained: 0,
     requestsMaxLogs: 10000,
     reqPage: 1,
-    reqLimit: Number(localStorage.getItem("ccp_req_limit") || 100) || 100,
+    reqLimit: Number(getPref("req_limit") || 100) || 100,
     reqStatus: "",
     reqQuery: "",
     reqSearchTimer: null,
@@ -2130,6 +2203,47 @@
     return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
+  function fmtMonthDayTime(epoch) {
+    if (!epoch) return "—";
+    const d = new Date(epoch * 1000);
+    const pad = (n) => String(n).padStart(2, "0");
+    const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    if (state.lang === "en") {
+      const m = d.toLocaleString("en-US", { month: "short" });
+      return `${m} ${d.getDate()} ${hm}`;
+    }
+    if (state.lang === "ru") {
+      return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${hm}`;
+    }
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+  }
+
+  function normalizeCooldownDetails(acc, nowSec) {
+    if (Array.isArray(acc.modelCooldownDetails) && acc.modelCooldownDetails.length) {
+      return acc.modelCooldownDetails.filter((item) => item && item.resetAt > nowSec);
+    }
+    return Object.entries(acc.modelCooldowns || {})
+      .filter(([, ts]) => ts > nowSec)
+      .map(([model, resetAt]) => ({ model, resetAt }))
+      .sort((a, b) => a.resetAt - b.resetAt);
+  }
+
+  function formatCooldownLine(item) {
+    const tag = item.code ? t("accounts.rateLimitTagCode", { code: item.code }) : t("accounts.rateLimitTag");
+    return t("accounts.pausedModel", {
+      model: item.model,
+      tag,
+      time: fmtMonthDayTime(item.resetAt),
+    });
+  }
+
+  function formatCooldownTip(item) {
+    const parts = [formatCooldownLine(item), t("accounts.otherModelsOk")];
+    if (item.hitAt) parts.push(t("accounts.rateLimitHitAt", { time: fmtDateTimeFull(item.hitAt) }));
+    if (item.reason) parts.push(item.reason);
+    return parts.join(" · ");
+  }
+
   function fmtDateTimeFull(epoch) {
     if (!epoch) return "—";
     const d = new Date(epoch * 1000);
@@ -2152,6 +2266,7 @@
     if (diff <= 0) {
       return t("drawer.relExpiredAgo", { s: fmtRelPast(epoch) });
     }
+    if (diff < 60) return t("drawer.relSecLeft", { n: diff });
     if (diff < 3600) return t("drawer.relMinLeft", { n: Math.max(1, Math.floor(diff / 60)) });
     if (diff < 86400) return t("drawer.relHourLeft", { n: Math.floor(diff / 3600) });
     return t("drawer.relDayLeft", { n: Math.floor(diff / 86400) });
@@ -2234,7 +2349,7 @@
   }
 
   async function api(url, opts = {}) {
-    const res = await fetch(url, {
+    const res = await fetch(apiUrl(url), {
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
       ...opts,
@@ -2257,7 +2372,7 @@
   /* Language */
   function applyLang(lang, persist = false) {
     state.lang = SUPPORTED_LANGS.includes(lang) ? lang : "en";
-    if (persist) localStorage.setItem("ccp_lang", state.lang);
+    if (persist) setPref("lang", state.lang);
     document.documentElement.lang = state.lang;
 
     $$("[data-i18n]").forEach((el) => {
@@ -2336,7 +2451,7 @@
   function applyTheme(theme) {
     const tt = theme === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", tt);
-    localStorage.setItem("ccp_theme", tt);
+    setPref("theme", tt);
     const label = $("#themeLabel");
     const icon = $("#themeIcon");
     if (label) label.textContent = tt === "dark" ? t("theme.light") : t("theme.dark");
@@ -2383,7 +2498,7 @@
 
   /* Fill in real GitHub URLs here when published. Empty strings show a neutral placeholder. */
   const ABOUT_LINKS = {
-    repo: "https://github.com/hey-yx/codebuddy-cli-proxy",
+    repo: "https://github.com/hey-yx/workbuddy2api-pure",
     workbuddyManager: "https://github.com/ithtelab/workbuddy-manager",
   };
 
@@ -2418,7 +2533,7 @@
   function setAccessTab(tab) {
     const valid = ["general", "feeders", "access", "proxies", "models", "about"].includes(tab) ? tab : "general";
     state.accessTab = valid;
-    localStorage.setItem("ccp_access_tab", valid);
+    setPref("access_tab", valid);
     $$(".config-tab").forEach((b) => {
       const active = b.dataset.configTab === valid;
       b.classList.toggle("is-active", active);
@@ -2436,7 +2551,7 @@
   function setUsageViewTab(tab) {
     const valid = tab === "requests" ? "requests" : "overview";
     state.usageViewTab = valid;
-    localStorage.setItem("ccp_usage_view_tab", valid);
+    setPref("usage_view_tab", valid);
     hideUsageTooltip();
     $$("[data-usage-view-tab]").forEach((b) => {
       const active = b.dataset.usageViewTab === valid;
@@ -2476,7 +2591,7 @@
     const valid = ["accounts", "usage", "access"].includes(view) ? view : "accounts";
     state.view = valid;
     location.hash = valid;
-    localStorage.setItem("ccp_view", valid);
+    setPref("view", valid);
     hideUsageTooltip();
     $$(".dock-item[data-view], .dock-menu-item[data-view]").forEach((b) => b.classList.toggle("is-active", b.dataset.view === valid));
     $("#viewAccounts").hidden = valid !== "accounts";
@@ -2565,7 +2680,7 @@
     const valid = [0, 2, 5, 10, 30].includes(Number(sec)) ? Number(sec) : 0;
     state.logRefreshSec = valid;
     if (valid > 0) state.logLastNonZeroSec = valid;
-    localStorage.setItem("ccp_log_refresh", String(valid));
+    setPref("log_refresh", String(valid));
     syncLogAutoRefresh();
   }
 
@@ -2620,7 +2735,7 @@
   function showApp() {
     $("#loginView").hidden = true;
     $("#appShell").hidden = false;
-    const base = `${location.origin}/v1`;
+    const base = `${location.origin}${BASE_PATH}/v1`;
     $("#accessBaseUrl").textContent = base;
     const curl = $("#accessCurlSnippet");
     if (curl) curl.textContent = `curl ${base}/models -H "Authorization: Bearer sk-ccp-..."`;
@@ -2631,7 +2746,7 @@
   function renderFeederPushCurl() {
     const pushCurl = $("#feederPushCurl");
     if (pushCurl) {
-      pushCurl.textContent = t("feeders.pushCurlTemplate", { origin: location.origin });
+      pushCurl.textContent = t("feeders.pushCurlTemplate", { origin: `${location.origin}${BASE_PATH}` });
     }
   }
 
@@ -2928,10 +3043,16 @@
         statusSub = `<div class="cell-sub is-danger" title="${esc(a.lastAuthError)}">${esc(a.lastAuthError)}</div>`;
       } else if (a.status === "empty" && a.balanceUntil > nowSec) {
         statusSub = `<div class="cell-sub">${esc(t("accounts.coolUntil", { time: fmtTime(a.balanceUntil) }))}</div>`;
-      } else if (a.status === "cooling" && a.modelCooldowns) {
-        const vals = Object.values(a.modelCooldowns).filter((ts) => ts > nowSec);
-        if (vals.length) {
-          statusSub = `<div class="cell-sub is-warning">${esc(t("accounts.coolUntil", { time: fmtTime(Math.max(...vals)) }))}</div>`;
+      } else if (a.status === "cooling") {
+        const cds = normalizeCooldownDetails(a, nowSec);
+        if (cds.length) {
+          const head = cds[0];
+          const suffix = cds.length > 1 ? ` ${t("accounts.pausedMore", { n: cds.length - 1 })}` : "";
+          const tag = head.code ? t("accounts.rateLimitTagCode", { code: head.code }) : t("accounts.rateLimitTag");
+          const line2 = t("accounts.pausedCompact", { tag, time: fmtMonthDayTime(head.resetAt) });
+          const tip = cds.map(formatCooldownTip).join("\n");
+          statusSub = `<div class="cell-sub is-warning" title="${esc(tip)}">${esc(head.model + suffix)}</div>`
+            + `<div class="cell-sub is-warning is-keep" title="${esc(tip)}">${esc(line2)}</div>`;
         }
       } else if (a.status === "expired" && a.expiresAt) {
         statusSub = `<div class="cell-sub is-warning">${esc(t("accounts.expiredShort"))} · ${esc(fmtTime(a.expiresAt))}</div>`;
@@ -3228,6 +3349,11 @@
         <span class="usage-tt-label">${esc(t("usage.ttCacheRate"))}</span>
         <span class="usage-tt-val">${esc(cacheRate)}%</span>
       </div>
+      ${Number(bucket.credits || 0) > 0 ? `
+      <div class="usage-tt-row">
+        <span class="usage-tt-label"><span class="legend-dot is-credits"></span>${esc(t("usage.tooltipCredits"))}</span>
+        <span class="usage-tt-val">${esc(fmtCredits(bucket.credits))} cr · ${esc(fmtNum(bucket.creditRequests || 0))} ${esc(t("usage.tooltipCreditReqs"))}</span>
+      </div>` : ""}
       <div class="usage-tt-sep"></div>
       <div class="usage-tt-row">
         <span class="usage-tt-label">P50 / P95</span>
@@ -3281,6 +3407,9 @@
         <span class="legend-item"><span class="legend-dot is-req is-line"></span><span>${esc(t("usage.legendP50"))}</span></span>
         <span class="legend-item"><span class="legend-dot is-output is-dashed"></span><span>${esc(t("usage.legendP95"))}</span></span>
         <span class="legend-item"><span class="legend-dot is-input is-line"></span><span>${esc(t("usage.legendTtft"))}</span></span>`;
+    } else if (metric === "credits") {
+      el.innerHTML = `
+        <span class="legend-item"><span class="legend-dot is-credits"></span><span>${esc(t("usage.legendCredits"))}</span></span>`;
     } else {
       el.innerHTML = `
         <span class="legend-item"><span class="legend-dot is-input"></span><span>${esc(t("usage.legendInput"))}</span></span>
@@ -3313,7 +3442,9 @@
     const baseY = padT + innerH;
 
     let maxVal = 0;
-    if (metric === "requests") {
+    if (metric === "credits") {
+      maxVal = niceAxisMax(Math.max(0.01, ...pts.map((p) => Number(p.credits || 0))));
+    } else if (metric === "requests") {
       maxVal = niceAxisMax(Math.max(1, ...pts.map((p) => Number(p.requests || 0))));
     } else if (metric === "latency") {
       maxVal = niceAxisMax(Math.max(100, ...pts.map((p) => Math.max(Number(p.p95LatencyMs || 0), Number(p.p50LatencyMs || 0), Number(p.avgTtftMs || 0)))));
@@ -3323,9 +3454,11 @@
 
     const yFor = (v) => baseY - (Math.max(0, v) / maxVal) * innerH;
     const fmtTick = (v) => {
+      if (metric === "credits") return fmtCredits(v);
       if (metric === "latency") return v >= 1000 ? `${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}s` : `${Math.round(v)}ms`;
       if (metric === "requests") return fmtNum(Math.round(v));
-      return fmtCompact(Math.round(v));
+      // Tiny scales (idle chart) otherwise render as 1 / 1 / 1 / 0 / 0
+      return maxVal <= 4 ? `${Number(v.toFixed(1))}` : fmtCompact(Math.round(v));
     };
 
     const gridSteps = [0, 0.25, 0.5, 0.75, 1];
@@ -3353,7 +3486,23 @@
     }).join("");
 
     let dataHTML = "";
-    if (metric === "tokens") {
+    if (metric === "credits") {
+      dataHTML = pts.map((p, i) => {
+        const cx = padL + stepX * i + stepX / 2;
+        const bx = cx - barW / 2;
+        const cr = Number(p.credits || 0);
+        let segs = "";
+        if (cr > 0) {
+          const h = Math.max(2, (cr / maxVal) * innerH);
+          segs += `<rect class="usage-bar-credits" x="${bx.toFixed(1)}" y="${(baseY - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2"></rect>`;
+        }
+        return `
+          <g class="usage-bucket-group" data-bucket-idx="${i}">
+            <rect class="usage-hit-bg" x="${(padL + stepX * i).toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${innerH}"></rect>
+            ${segs}
+          </g>`;
+      }).join("");
+    } else if (metric === "tokens") {
       dataHTML = pts.map((p, i) => {
         const cx = padL + stepX * i + stepX / 2;
         const bx = cx - barW / 2;
@@ -3700,6 +3849,7 @@
       if (sortBy === "errors") return Number(b.errors || 0) - Number(a.errors || 0) || Number(b.requests || 0) - Number(a.requests || 0);
       if (sortBy === "cache") return Number(b.cacheHitRate || 0) - Number(a.cacheHitRate || 0);
       if (sortBy === "latency") return Number(b.p50LatencyMs || 0) - Number(a.p50LatencyMs || 0);
+      if (sortBy === "credits") return Number(b.credits || 0) - Number(a.credits || 0) || Number(b.creditRequests || 0) - Number(a.creditRequests || 0);
       return Number(b.totalTokens || 0) - Number(a.totalTokens || 0);
     };
 
@@ -3741,11 +3891,14 @@
               </td>
               <td class="num">
                 <div>${esc(fmtCompact(a.totalTokens || 0))}</div>
-                <div class="cell-sub" style="max-width:none">${esc(fmtCompact(a.promptTokens || 0))} / ${esc(fmtCompact(a.completionTokens || 0))}${Number(a.credits || 0) > 0 ? ` · ${esc(fmtCredits(a.credits))} cr` : ""}</div>
+                <div class="cell-sub" style="max-width:none">${esc(fmtCompact(a.promptTokens || 0))} / ${esc(fmtCompact(a.completionTokens || 0))}</div>
               </td>
               <td class="num">${cacheRateCell(a.cacheHitRate)}</td>
               <td class="num hide-xs">${esc(fmtNum(a.p50LatencyMs || 0))}ms <span class="muted">/ ${esc(fmtNum(a.p95LatencyMs || 0))}ms</span></td>
-              <td class="num hide-md">${creditCell}</td>
+              <td class="num hide-md">
+                ${creditCell}
+                ${Number(a.credits || 0) > 0 ? `<div class="cell-sub" style="max-width:none">${esc(t("usage.colCreditsUsed"))} ${esc(fmtCredits(a.credits))} cr</div>` : ""}
+              </td>
               <td class="num hide-xs" data-stop-row>
                 <span class="usage-row-actions">
                   <button type="button" class="btn-action-text" data-usage-jump-logs="${esc(a.uid)}">${esc(t("usage.actionLogs"))}</button>
@@ -3794,10 +3947,24 @@
     }
   }
 
+  // Credits KPI: total credits consumed in range. Distinguishes "no billed
+  // requests" (older logs / free models) from a real 0 so the card never lies.
+  function creditKpiText(sum) {
+    const total = Number(sum.credits || 0);
+    const billed = Number(sum.creditRequests || 0);
+    if (total > 0) {
+      return { value: `${fmtCredits(total)} cr`, hint: t("usage.statCreditsHint", { n: fmtNum(billed), avg: fmtCredits(total / Math.max(1, billed)) }) };
+    }
+    if (billed > 0) return { value: "0 cr", hint: t("usage.statCreditsZero") };
+    return { value: "—", hint: t("usage.statCreditsNone") };
+  }
+
   function renderUsage() {
-    $$("[data-usage-range]").forEach((b) => {
-      b.classList.toggle("is-active", b.dataset.usageRange === state.usageRange);
-    });
+    const rangeSel = $("#usageRangeFilter");
+    if (rangeSel && rangeSel.value !== state.usageRange) {
+      rangeSel.value = state.usageRange;
+      syncCustomSelect(rangeSel);
+    }
     $$("[data-usage-metric]").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.usageMetric === state.usageMetric);
     });
@@ -3895,6 +4062,14 @@
           max: fmtNum(sum.maxLatencyMs || 0),
         });
       }
+    }
+
+    const crEl = $("#usageStatCredits");
+    const crHint = $("#usageStatCreditsHint");
+    if (crEl || crHint) {
+      const kpi = creditKpiText(sum);
+      if (crEl) crEl.textContent = kpi.value;
+      if (crHint) crHint.textContent = kpi.hint;
     }
 
     const granEl = $("#usageTrendGranularity");
@@ -4084,7 +4259,7 @@
     $("#setScheduleMode").value = ov.scheduleMode || "round_robin";
     syncCustomSelect($("#setScheduleMode"));
     $("#setSwitchCool").value = ov.switchCooldownSeconds ?? 60;
-    $("#setConc").value = ov.maxConcurrentPerAccount || 3;
+    $("#setConc").value = ov.maxConcurrentPerAccount || 1;
     const qwEl = $("#setQueueWait");
     if (qwEl) qwEl.value = ov.queueWaitSeconds ?? 30;
     const qmEl = $("#setQueueMax");
@@ -4149,7 +4324,7 @@
     if (aboutVer) aboutVer.textContent = `v${curVer}`;
     const aboutMeta = $("#aboutBuildMeta");
     if (aboutMeta) {
-      const parts = ["codebuddy-cli-proxy"];
+      const parts = ["workbuddy2api-pure"];
       if (commit) parts.push(commit);
       if (st.os && st.arch) parts.push(`${st.os}/${st.arch}`);
       aboutMeta.textContent = parts.join(" · ");
@@ -4394,7 +4569,7 @@
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 1200));
       try {
-        const res = await fetch("/health", { cache: "no-store" });
+        const res = await fetch(apiUrl("/health"), { cache: "no-store" });
         if (!res.ok) {
           sawDown = true;
           continue;
@@ -4454,7 +4629,7 @@
     );
     if (!ok) return;
     try {
-      const res = await fetch("/api/admin/update/install", {
+      const res = await fetch(apiUrl("/api/admin/update/install"), {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -4886,10 +5061,15 @@
     if (acc.balanceUntil && acc.balanceUntil > nowSec) {
       lcRows.push(kvRow(t("drawer.kvBalanceUntil"), fmtTimeWithRel(acc.balanceUntil, "future"), "is-warning"));
     }
-    const cdEntries = Object.entries(acc.modelCooldowns || {}).filter(([, ts]) => ts > nowSec);
-    if (cdEntries.length) {
-      const cdText = cdEntries.map(([m, ts]) => `${m} (${fmtRelFuture(ts)})`).join(", ");
-      lcRows.push(kvRow(t("drawer.kvCooldowns"), cdText, "is-warning"));
+    const cdDetails = normalizeCooldownDetails(acc, nowSec);
+    if (cdDetails.length) {
+      const cdHtml = cdDetails
+        .map((item) => `<div class="cooldown-item" title="${esc(formatCooldownTip(item))}">`
+          + `<span>${esc(formatCooldownLine(item))} (${esc(fmtRelFuture(item.resetAt))})</span>`
+          + `<button type="button" class="btn-link cooldown-clear-btn" data-clear-cooldown-uid="${esc(acc.uid)}" data-clear-cooldown-model="${esc(item.model)}">${esc(t("accounts.clearCooldown"))}</button>`
+          + `</div>`)
+        .join("");
+      lcRows.push(`<dt>${esc(t("drawer.kvCooldowns"))}</dt><dd class="is-warning">${cdHtml}</dd>`);
     }
     lcRows.push(kvRow(t("drawer.kvInflight"), String(acc.inflight || 0)));
     const lcEl = $("#drawerLifecycle");
@@ -5497,7 +5677,7 @@
         $("#loginPassword").value = "";
         showApp();
         await refreshAll();
-        setView((location.hash || "").replace("#", "") || localStorage.getItem("ccp_view") || "accounts");
+        setView((location.hash || "").replace("#", "") || getPref("view") || "accounts");
       } catch (err) {
         errEl.textContent = err.message;
         errEl.hidden = false;
@@ -5570,19 +5750,17 @@
     );
 
     /* Usage Analytics Controls */
-    $$("[data-usage-range]").forEach((b) =>
-      b.addEventListener("click", () => {
-        state.usageRange = b.dataset.usageRange;
-        localStorage.setItem("ccp_usage_range", state.usageRange);
-        hideUsageTooltip();
-        renderUsage();
-        loadUsage({ silent: false });
-      })
-    );
+    $("#usageRangeFilter")?.addEventListener("change", () => {
+      state.usageRange = $("#usageRangeFilter").value || "24h";
+      setPref("usage_range", state.usageRange);
+      hideUsageTooltip();
+      renderUsage();
+      loadUsage({ silent: false });
+    });
     $$("[data-usage-metric]").forEach((b) =>
       b.addEventListener("click", () => {
         state.usageMetric = b.dataset.usageMetric;
-        localStorage.setItem("ccp_usage_metric", state.usageMetric);
+        setPref("usage_metric", state.usageMetric);
         hideUsageTooltip();
         renderUsage();
       })
@@ -5629,7 +5807,7 @@
     $$(".usage-detail-tab").forEach((b) =>
       b.addEventListener("click", () => {
         state.usageDetailTab = b.dataset.usageDetailTab;
-        localStorage.setItem("ccp_usage_detail_tab", state.usageDetailTab);
+        setPref("usage_detail_tab", state.usageDetailTab);
         if (state.usageStats) renderUsageDetailTables(state.usageStats);
       })
     );
@@ -5737,7 +5915,7 @@
       const next = Number($("#reqPageSize").value || 100);
       if ([50, 100, 200, 500].includes(next)) {
         state.reqLimit = next;
-        localStorage.setItem("ccp_req_limit", String(next));
+        setPref("req_limit", String(next));
         state.reqPage = 1;
         loadRequests({ silent: true });
       }
@@ -5834,6 +6012,31 @@
       showToast(t("accounts.holdCleared"), false, true);
       refreshAll();
     });
+
+    const lcDelegated = $("#drawerLifecycle");
+    if (lcDelegated) {
+      lcDelegated.addEventListener("click", async (ev) => {
+        const btn = ev.target.closest("[data-clear-cooldown-uid]");
+        if (!btn) return;
+        const uid = btn.dataset.clearCooldownUid;
+        const model = btn.dataset.clearCooldownModel || "";
+        btn.disabled = true;
+        try {
+          await api(`/api/admin/accounts/${encodeURIComponent(uid)}/cooldowns/clear`, {
+            method: "POST",
+            body: JSON.stringify({ model }),
+          });
+          showToast(t("accounts.cooldownCleared", { model }), false, true);
+          await refreshAll();
+          if (state.selectedUID === uid) {
+            openInspector(uid);
+          }
+        } catch (err) {
+          showToast(err.message || String(err), true);
+          btn.disabled = false;
+        }
+      });
+    }
 
     async function saveAccountPriority(uid, rawVal) {
       const n = Math.round(Number(rawVal));
@@ -6413,7 +6616,7 @@
         defaultRealm: "cn",
         scheduleMode: $("#setScheduleMode").value || "round_robin",
         switchCooldownSeconds: Number($("#setSwitchCool").value || 0),
-        maxConcurrentPerAccount: Number($("#setConc").value || 3),
+        maxConcurrentPerAccount: Number($("#setConc").value || 1),
         queueWaitSeconds: Number($("#setQueueWait")?.value ?? 30),
         queueMaxSize: Number($("#setQueueMax")?.value ?? 32),
         restrictionHoldSeconds: Number($("#setHold").value || 0),
@@ -6735,7 +6938,7 @@
   }
 
   async function init() {
-    applyTheme(localStorage.getItem("ccp_theme") || "light");
+    applyTheme(getPref("theme") || "light");
     enhanceAllSelects();
     applyLang(state.lang, false);
     bindEvents();
@@ -6744,7 +6947,7 @@
       if (me.authenticated) {
         showApp();
         await refreshAll();
-        setView((location.hash || "").replace("#", "") || localStorage.getItem("ccp_view") || "accounts");
+        setView((location.hash || "").replace("#", "") || getPref("view") || "accounts");
       } else {
         showLogin();
       }

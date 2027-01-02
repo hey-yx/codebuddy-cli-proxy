@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"workbuddy2api-pure/internal/config"
 )
 
 //go:embed node_sidecar.mjs
@@ -51,10 +53,10 @@ type nodeBridgeMeta struct {
 }
 
 func StartNodeBridge() (*NodeBridge, error) {
-	if raw := strings.TrimSpace(os.Getenv("CCP_DISABLE_NODE_BRIDGE")); raw == "1" || strings.EqualFold(raw, "true") {
-		return nil, errors.New("node bridge disabled by CCP_DISABLE_NODE_BRIDGE")
+	if raw := config.Env("WBP_DISABLE_NODE_BRIDGE", "CCP_DISABLE_NODE_BRIDGE"); raw == "1" || strings.EqualFold(raw, "true") {
+		return nil, errors.New("node bridge disabled by WBP_DISABLE_NODE_BRIDGE")
 	}
-	bin := strings.TrimSpace(os.Getenv("CCP_NODE_BIN"))
+	bin := config.Env("WBP_NODE_BIN", "CCP_NODE_BIN")
 	if bin == "" {
 		found, err := exec.LookPath("node")
 		if err != nil {
@@ -62,7 +64,7 @@ func StartNodeBridge() (*NodeBridge, error) {
 		}
 		bin = found
 	}
-	dir, err := os.MkdirTemp("", "ccp-nb-*")
+	dir, err := os.MkdirTemp("", "wbp-nb-*")
 	if err != nil {
 		return nil, err
 	}

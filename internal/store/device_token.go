@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"codebuddy-cli-proxy/internal/config"
+	"workbuddy2api-pure/internal/config"
 )
 
 const (
@@ -211,7 +211,7 @@ func feederHTTPCacheKey(rawURL, apiKey string, uid string) string {
 }
 
 func feederFreshMode() bool {
-	for _, name := range []string{"CCP_FEEDER_FRESH", "CCP_FEEDER_NO_CACHE"} {
+	for _, name := range []string{"WBP_FEEDER_FRESH", "WBP_FEEDER_NO_CACHE", "CCP_FEEDER_FRESH", "CCP_FEEDER_NO_CACHE"} {
 		v := strings.ToLower(strings.TrimSpace(os.Getenv(name)))
 		if v == "1" || v == "true" || v == "yes" || v == "on" {
 			return true

@@ -7,9 +7,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"codebuddy-cli-proxy/internal/config"
-	"codebuddy-cli-proxy/internal/store"
-	"codebuddy-cli-proxy/internal/updater"
+	"workbuddy2api-pure/internal/config"
+	"workbuddy2api-pure/internal/store"
+	"workbuddy2api-pure/internal/updater"
 )
 
 func loginAdminForTest(t *testing.T, handler http.Handler) *http.Cookie {

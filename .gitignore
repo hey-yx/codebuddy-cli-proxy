@@ -1,6 +1,7 @@
 data/
 bin/
 dist/
+workbuddy2api-pure
 codebuddy-cli-proxy
 *.log
 .env
@@ -9,3 +10,4 @@ codebuddy-cli-proxy
 turing-token/
 ops/turing-feeder/vendor/
 .sealos/
+docs/test-logs/local/

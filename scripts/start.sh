@@ -3,13 +3,13 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-ADDR="${CCP_LISTEN_ADDR:-127.0.0.1:8790}"
-DATA_DIR="${CCP_DATA_DIR:-./data}"
-BIN="./bin/codebuddy-cli-proxy"
+ADDR="${WBP_LISTEN_ADDR:-${CCP_LISTEN_ADDR:-127.0.0.1:8790}}"
+DATA_DIR="${WBP_DATA_DIR:-${CCP_DATA_DIR:-./data}}"
+BIN="./bin/workbuddy2api-pure"
 PORT="${ADDR##*:}"
 
 if command -v lsof >/dev/null 2>&1 && lsof -iTCP:"$PORT" -sTCP:LISTEN -t >/dev/null 2>&1; then
-  echo "codebuddy-cli-proxy 已在端口 $PORT 运行中 (http://$ADDR/)"
+  echo "workbuddy2api-pure 已在端口 $PORT 运行中 (http://$ADDR/)"
   exit 1
 fi
 
@@ -24,7 +24,7 @@ if [ ! -x "$BIN" ] || [ "${REBUILD:-0}" = "1" ]; then
 fi
 
 echo "==========================================================="
-echo "  codebuddy-cli-proxy"
+echo "  workbuddy2api-pure"
 echo
 echo "  控制台   : http://$ADDR/"
 echo "  OpenAI   : http://$ADDR/v1"

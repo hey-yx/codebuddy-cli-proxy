@@ -23,7 +23,8 @@ const (
 	DefaultRealm                  = "cn"
 	DefaultScheduleMode           = "round_robin"
 	DefaultSwitchCooldownSeconds  = 60
-	DefaultMaxConcurrentPerAcct   = 3
+	// 实测高并发易触发上游掉线（2027-01-01 运营实测：1 最稳），默认设为 1。
+	DefaultMaxConcurrentPerAcct   = 1
 	DefaultQueueWaitSeconds       = 30
 	DefaultQueueMaxSize           = 32
 	DefaultRestrictionHoldSeconds = 300
@@ -136,10 +137,10 @@ func Load(dataDir string) (*Manager, bool, error) {
 		m.cfg = normalizeConfig(cfg)
 	}
 
-	if envAddr := strings.TrimSpace(os.Getenv("CCP_LISTEN_ADDR")); envAddr != "" {
+	if envAddr := Env("WBP_LISTEN_ADDR", "CCP_LISTEN_ADDR"); envAddr != "" {
 		m.cfg.ListenAddr = envAddr
 	}
-	if envPass := strings.TrimSpace(os.Getenv("CCP_PANEL_PASSWORD")); envPass != "" {
+	if envPass := Env("WBP_PANEL_PASSWORD", "CCP_PANEL_PASSWORD"); envPass != "" {
 		h, err := HashPassword(envPass)
 		if err != nil {
 			return nil, false, err
@@ -147,13 +148,13 @@ func Load(dataDir string) (*Manager, bool, error) {
 		m.cfg.PanelPasswordHash = h
 		m.cfg.PanelPasswordDefault = false
 	}
-	if envCN := strings.TrimSpace(os.Getenv("CCP_CN_CHAT_UPSTREAM")); envCN != "" {
+	if envCN := Env("WBP_CN_CHAT_UPSTREAM", "CCP_CN_CHAT_UPSTREAM"); envCN != "" {
 		m.cfg.CNChatUpstream = strings.TrimRight(envCN, "/")
 	}
-	if envDTFile := strings.TrimSpace(os.Getenv("CCP_DEVICE_TOKEN_FILE")); envDTFile != "" {
+	if envDTFile := Env("WBP_DEVICE_TOKEN_FILE", "CCP_DEVICE_TOKEN_FILE"); envDTFile != "" {
 		m.cfg.DeviceTokenFile = envDTFile
 	}
-	if envDTIntl := strings.ToLower(strings.TrimSpace(os.Getenv("CCP_DEVICE_TOKEN_INTL"))); envDTIntl == "1" || envDTIntl == "true" || envDTIntl == "yes" {
+	if envDTIntl := strings.ToLower(Env("WBP_DEVICE_TOKEN_INTL", "CCP_DEVICE_TOKEN_INTL")); envDTIntl == "1" || envDTIntl == "true" || envDTIntl == "yes" {
 		m.cfg.DeviceTokenIntl = true
 	}
 

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"codebuddy-cli-proxy/internal/config"
+	"workbuddy2api-pure/internal/config"
 )
 
 func newFeederPool(t *testing.T) (*Pool, *config.Manager, string) {

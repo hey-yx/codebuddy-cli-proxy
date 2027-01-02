@@ -229,3 +229,29 @@ func TestExtractUsageAndStatsCredits(t *testing.T) {
 		t.Fatalf("unexpected series bucket credits: %v", last.Credits)
 	}
 }
+
+// A stream may deliver usage more than once: an early partial chunk and a
+// trailing aggregated tail. The larger (final) credit value must win, and a
+// zero/absent credit on a later chunk must never clear an already captured one.
+func TestExtractUsageCreditsKeepMaxAcrossChunks(t *testing.T) {
+	var u usageStats
+	extractUsage(map[string]any{"prompt_tokens": float64(10), "credit": float64(0.4)}, &u)
+	extractUsage(map[string]any{"prompt_tokens": float64(120), "completion_tokens": float64(80)}, &u)
+	if !u.HasCredits || u.Credits != 0.4 {
+		t.Fatalf("later usage chunk without credit must not clear captured credits: %+v", u)
+	}
+	extractUsage(map[string]any{"prompt_tokens": float64(120), "completion_tokens": float64(80), "credit": float64(0.9)}, &u)
+	if u.Credits != 0.9 {
+		t.Fatalf("expected trailing aggregate credit to win, got %+v", u)
+	}
+	extractUsage(map[string]any{"credit": float64(0.3)}, &u)
+	if u.Credits != 0.9 {
+		t.Fatalf("a later partial value must not overwrite the final credit: %+v", u)
+	}
+	// Legacy key variants still work.
+	var v usageStats
+	extractUsage(map[string]any{"used_credits": "1.5"}, &v)
+	if !v.HasCredits || v.Credits != 1.5 {
+		t.Fatalf("unexpected used_credits parsing: %+v", v)
+	}
+}

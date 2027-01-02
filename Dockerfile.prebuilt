@@ -1,10 +1,10 @@
 FROM docker.m.daocloud.io/library/alpine:3.20
 RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories \
     && apk add --no-cache ca-certificates tzdata nodejs
-ENV TZ=Asia/Shanghai CCP_DATA_DIR=/data CCP_LISTEN_ADDR=0.0.0.0:8790
+ENV TZ=Asia/Shanghai WBP_DATA_DIR=/data WBP_LISTEN_ADDR=0.0.0.0:8790
 WORKDIR /app
-COPY dist/codebuddy-cli-proxy-linux-amd64 /app/codebuddy-cli-proxy
-RUN chmod +x /app/codebuddy-cli-proxy
+COPY dist/workbuddy2api-pure-linux-amd64 /app/workbuddy2api-pure
+RUN chmod +x /app/workbuddy2api-pure
 VOLUME ["/data"]
 EXPOSE 8790
-ENTRYPOINT ["/app/codebuddy-cli-proxy"]
+ENTRYPOINT ["/app/workbuddy2api-pure"]

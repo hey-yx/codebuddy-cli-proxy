@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"codebuddy-cli-proxy/internal/config"
+	"workbuddy2api-pure/internal/config"
 )
 
 func buildTarGz(t *testing.T, name string, content []byte) []byte {
@@ -112,7 +112,7 @@ func TestCheckAPIAndStatePersistence(t *testing.T) {
 				Body:        "Added updater feature.",
 				PublishedAt: "2026-12-29T08:00:00Z",
 				Assets: []releaseAsset{
-					{Name: "codebuddy-cli-proxy_0.2.0_linux_amd64.tar.gz", BrowserDownloadURL: apiSrv.URL + "/dl/pkg.tar.gz", Size: 1234},
+					{Name: "workbuddy2api-pure_0.2.0_linux_amd64.tar.gz", BrowserDownloadURL: apiSrv.URL + "/dl/pkg.tar.gz", Size: 1234},
 					{Name: "SHA256SUMS.txt", BrowserDownloadURL: apiSrv.URL + "/dl/SHA256SUMS.txt", Size: 100},
 				},
 			},
@@ -136,7 +136,7 @@ func TestCheckAPIAndStatePersistence(t *testing.T) {
 	if !st.UpdateAvailable || st.LatestVersion != "0.2.0" {
 		t.Fatalf("expected v0.2.0 update available, got %+v", st)
 	}
-	if st.AssetName != "codebuddy-cli-proxy_0.2.0_linux_amd64.tar.gz" {
+	if st.AssetName != "workbuddy2api-pure_0.2.0_linux_amd64.tar.gz" {
 		t.Fatalf("unexpected asset name: %q", st.AssetName)
 	}
 	if st.ReleaseNotes != "Added updater feature." {
@@ -199,8 +199,8 @@ func TestCheckFallbackToWebRedirect(t *testing.T) {
 func TestInstallSuccessVerifyExtractReplaceAndRestart(t *testing.T) {
 	tmpDir := t.TempDir()
 	dataDir := filepath.Join(tmpDir, "data")
-	exePath := filepath.Join(tmpDir, "codebuddy-cli-proxy")
-	if err := os.WriteFile(exePath, []byte("#!/bin/sh\necho 'codebuddy-cli-proxy v0.1.0'\n"), 0755); err != nil {
+	exePath := filepath.Join(tmpDir, "workbuddy2api-pure")
+	if err := os.WriteFile(exePath, []byte("#!/bin/sh\necho 'workbuddy2api-pure v0.1.0'\n"), 0755); err != nil {
 		t.Fatalf("write old binary: %v", err)
 	}
 	cfg, _, err := config.Load(dataDir)
@@ -208,9 +208,9 @@ func TestInstallSuccessVerifyExtractReplaceAndRestart(t *testing.T) {
 		t.Fatalf("load config: %v", err)
 	}
 
-	newBin := []byte("#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'codebuddy-cli-proxy v0.2.0 (new)'; exit 0; fi\n")
-	assetName := "codebuddy-cli-proxy_0.2.0_linux_amd64.tar.gz"
-	archive := buildTarGz(t, "codebuddy-cli-proxy", newBin)
+	newBin := []byte("#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'workbuddy2api-pure v0.2.0 (new)'; exit 0; fi\n")
+	assetName := "workbuddy2api-pure_0.2.0_linux_amd64.tar.gz"
+	archive := buildTarGz(t, "workbuddy2api-pure", newBin)
 	sums := fmt.Sprintf("%s  %s\n", sha256Hex(archive), assetName)
 
 	var srv *httptest.Server
@@ -290,13 +290,13 @@ func TestInstallSuccessVerifyExtractReplaceAndRestart(t *testing.T) {
 func TestInstallRejectsChecksumMismatchAndBadSmoke(t *testing.T) {
 	t.Run("checksum mismatch", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		exePath := filepath.Join(tmpDir, "codebuddy-cli-proxy")
+		exePath := filepath.Join(tmpDir, "workbuddy2api-pure")
 		orig := []byte("original-binary")
 		if err := os.WriteFile(exePath, orig, 0755); err != nil {
 			t.Fatal(err)
 		}
-		assetName := "codebuddy-cli-proxy_0.2.0_linux_amd64.tar.gz"
-		archive := buildTarGz(t, "codebuddy-cli-proxy", []byte("#!/bin/sh\necho 'codebuddy-cli-proxy v0.2.0'\n"))
+		assetName := "workbuddy2api-pure_0.2.0_linux_amd64.tar.gz"
+		archive := buildTarGz(t, "workbuddy2api-pure", []byte("#!/bin/sh\necho 'workbuddy2api-pure v0.2.0'\n"))
 		badSum := strings.Repeat("0", 64)
 
 		var srv *httptest.Server
@@ -345,13 +345,13 @@ func TestInstallRejectsChecksumMismatchAndBadSmoke(t *testing.T) {
 
 	t.Run("smoke test fails", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		exePath := filepath.Join(tmpDir, "codebuddy-cli-proxy")
+		exePath := filepath.Join(tmpDir, "workbuddy2api-pure")
 		orig := []byte("original-binary")
 		if err := os.WriteFile(exePath, orig, 0755); err != nil {
 			t.Fatal(err)
 		}
-		assetName := "codebuddy-cli-proxy_0.2.0_linux_amd64.tar.gz"
-		archive := buildTarGz(t, "codebuddy-cli-proxy", []byte("#!/bin/sh\necho 'wrong binary'\nexit 1\n"))
+		assetName := "workbuddy2api-pure_0.2.0_linux_amd64.tar.gz"
+		archive := buildTarGz(t, "workbuddy2api-pure", []byte("#!/bin/sh\necho 'wrong binary'\nexit 1\n"))
 
 		var srv *httptest.Server
 		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

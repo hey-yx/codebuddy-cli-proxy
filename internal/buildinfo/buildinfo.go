@@ -11,7 +11,7 @@ var (
 	Version   = "0.1.0"
 	Commit    = "dev"
 	BuildDate = ""
-	Repo      = "hey-yx/codebuddy-cli-proxy"
+	Repo      = "hey-yx/workbuddy2api-pure"
 )
 
 type Info struct {
@@ -41,7 +41,7 @@ func Current() Info {
 	}
 	repo := strings.TrimSpace(Repo)
 	if repo == "" {
-		repo = "hey-yx/codebuddy-cli-proxy"
+		repo = "hey-yx/workbuddy2api-pure"
 	}
 	return Info{
 		Version:   NormalizedVersion(),
@@ -59,5 +59,5 @@ func (i Info) String() string {
 	if i.BuildDate != "" {
 		parts = append(parts, "built "+i.BuildDate)
 	}
-	return fmt.Sprintf("codebuddy-cli-proxy v%s (%s)", i.Version, strings.Join(parts, ", "))
+	return fmt.Sprintf("workbuddy2api-pure v%s (%s)", i.Version, strings.Join(parts, ", "))
 }

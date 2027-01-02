@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"codebuddy-cli-proxy/internal/config"
-	"codebuddy-cli-proxy/internal/protocol"
+	"workbuddy2api-pure/internal/config"
+	"workbuddy2api-pure/internal/protocol"
 )
 
 type CreditSummary struct {
@@ -31,6 +31,24 @@ type CreditHistoryItem struct {
 	Delta      float64 `json:"delta,omitempty"`
 	IsPaidUser bool    `json:"isPaidUser,omitempty"`
 	At         int64   `json:"at"`
+}
+
+// ModelCap persists an upstream model-level quota/rate-limit reset wall clock
+// (e.g. HTTP 429 / code 6004) so cooldowns survive restarts.
+type ModelCap struct {
+	Code    int    `json:"code,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	HitAt   int64  `json:"hitAt"`
+	ResetAt int64  `json:"resetAt"`
+}
+
+type ModelCooldownView struct {
+	Model   string `json:"model"`
+	ResetAt int64  `json:"resetAt"`
+	HitAt   int64  `json:"hitAt,omitempty"`
+	Code    int    `json:"code,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	IsCap   bool   `json:"isCap,omitempty"`
 }
 
 type Account struct {
@@ -71,6 +89,7 @@ type Account struct {
 	LastSuccessAt     int64               `json:"lastSuccessAt,omitempty"`
 	Credits           *CreditSummary      `json:"credits,omitempty"`
 	CreditHistory     []CreditHistoryItem `json:"creditHistory,omitempty"`
+	ModelCaps         map[string]ModelCap `json:"modelCaps,omitempty"`
 	Note              string              `json:"note,omitempty"`
 	AddedAt           int64          `json:"addedAt"`
 	LastImportedAt    int64          `json:"lastImportedAt,omitempty"`
@@ -115,11 +134,13 @@ type AccountView struct {
 	LastErrorAt       int64               `json:"lastErrorAt,omitempty"`
 	Credits           *CreditSummary      `json:"credits,omitempty"`
 	CreditHistory     []CreditHistoryItem `json:"creditHistory,omitempty"`
+	ModelCaps         map[string]ModelCap `json:"modelCaps,omitempty"`
 	Note              string              `json:"note,omitempty"`
-	Inflight          int               `json:"inflight"`
-	BalanceUntil      int64             `json:"balanceUntil,omitempty"`
-	ModelCooldowns    map[string]int64  `json:"modelCooldowns,omitempty"`
-	Status            string            `json:"status"`
+	Inflight             int                 `json:"inflight"`
+	BalanceUntil         int64               `json:"balanceUntil,omitempty"`
+	ModelCooldowns       map[string]int64    `json:"modelCooldowns,omitempty"`
+	ModelCooldownDetails []ModelCooldownView `json:"modelCooldownDetails,omitempty"`
+	Status               string              `json:"status"`
 	TuringMode        string            `json:"turingMode"`
 	PreviewHeaders    map[string]string `json:"previewHeaders"`
 	AddedAt           int64             `json:"addedAt"`

@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>WorkBuddy CLI Proxy</title>
-  <link rel="icon" type="image/svg+xml" href="/workbuddy-logo.svg">
-  <link rel="stylesheet" href="/tokens.css">
-  <link rel="stylesheet" href="/app.css">
+  <title>workbuddy2api-pure</title>
+  <link rel="icon" type="image/svg+xml" href="./workbuddy-logo.svg">
+  <link rel="stylesheet" href="./tokens.css">
+  <link rel="stylesheet" href="./app.css">
 </head>
 <body>
   <!-- Login View -->
@@ -14,7 +14,7 @@
     <div class="login-card" id="loginCard">
       <div class="login-top-row">
         <div class="login-brand">
-          <img class="brand-logo is-lg" src="/workbuddy-logo.svg" alt="WorkBuddy" width="40" height="40">
+          <img class="brand-logo is-lg" src="./workbuddy-logo.svg" alt="WorkBuddy" width="40" height="40">
           <div>
             <h1 class="login-title">WorkBuddy</h1>
             <p class="login-sub" data-i18n="login.sub">纯 CLI 2.192.0 协议网关</p>
@@ -41,9 +41,9 @@
       <!-- Top-Right Utility Capsule Bar (Brand <-> Status -> Language -> Theme) -->
       <div class="wm-utility-bar">
         <div class="wm-brand-mini">
-          <img class="brand-logo" src="/workbuddy-logo.svg" alt="WorkBuddy" width="28" height="28">
+          <img class="brand-logo" src="./workbuddy-logo.svg" alt="WorkBuddy" width="28" height="28">
           <span class="wm-brand-name">WorkBuddy</span>
-          <span class="wm-brand-tag mono">CLI Proxy</span>
+          <span class="wm-brand-tag mono">2api-pure</span>
         </div>
         <div class="wm-utility-pills">
           <button id="updateBadgeBtn" class="utility-pill utility-btn utility-update" type="button" hidden title="发现新版本，点击查看" data-i18n-title="update.badgeTitle">
@@ -199,14 +199,14 @@
 
           <div class="usage-view-pane" data-usage-view-pane="overview">
           <div class="usage-filter-bar">
-            <div class="segmented" role="group" aria-label="统计时间范围" data-i18n-aria="stats.rangeAria">
-              <button type="button" class="seg-btn" data-usage-range="today" data-i18n="stats.rangeToday">今日</button>
-              <button type="button" class="seg-btn is-active" data-usage-range="24h" data-i18n="stats.range24h">近 24h</button>
-              <button type="button" class="seg-btn" data-usage-range="7d" data-i18n="stats.range7d">近 7d</button>
-              <button type="button" class="seg-btn" data-usage-range="30d" data-i18n="usage.range30d">近 30d</button>
-              <button type="button" class="seg-btn" data-usage-range="all" data-i18n="stats.rangeAll">全部</button>
-            </div>
             <div class="usage-filter-selects">
+              <select id="usageRangeFilter" class="select select-compact" aria-label="统计时间范围" data-i18n-aria="stats.rangeAria">
+                <option value="today" data-i18n="stats.rangeToday">今日</option>
+                <option value="24h" selected data-i18n="stats.range24h">近 24h</option>
+                <option value="7d" data-i18n="stats.range7d">近 7d</option>
+                <option value="30d" data-i18n="usage.range30d">近 30d</option>
+                <option value="all" data-i18n="stats.rangeAll">全部</option>
+              </select>
               <select id="usageAccountFilter" class="select select-compact" aria-label="按账号筛选" data-i18n-aria="usage.filterAccountAria">
                 <option value="" data-i18n="usage.allAccounts">全部账号</option>
               </select>
@@ -263,6 +263,16 @@
               <div class="stat-value" id="usageStatLatency">0ms</div>
               <div class="stat-hint" id="usageStatLatencyHint">—</div>
             </div>
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label" data-i18n="usage.statCredits">积分消耗</span>
+                <span class="stat-badge is-warning" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5h3.75a2 2 0 0 1 0 4H9.5h4.5a2 2 0 0 1 0 4"/></svg>
+                </span>
+              </div>
+              <div class="stat-value is-warning" id="usageStatCredits">—</div>
+              <div class="stat-hint" id="usageStatCreditsHint">—</div>
+            </div>
           </div>
 
           <!-- Primary Trend Chart Stage -->
@@ -278,6 +288,7 @@
                   <button type="button" class="seg-btn is-active" data-usage-metric="tokens" data-i18n="usage.metricTokens">Tokens</button>
                   <button type="button" class="seg-btn" data-usage-metric="requests" data-i18n="usage.metricRequests">请求量</button>
                   <button type="button" class="seg-btn" data-usage-metric="latency" data-i18n="usage.metricLatency">延迟</button>
+                  <button type="button" class="seg-btn" data-usage-metric="credits" data-i18n="usage.metricCredits">积分</button>
                 </div>
               </div>
             </div>
@@ -353,6 +364,7 @@
                   <option value="errors" data-i18n="usage.sortErrors">按异常数</option>
                   <option value="cache" data-i18n="usage.sortCache">按缓存率</option>
                   <option value="latency" data-i18n="usage.sortLatency">按 P50 耗时</option>
+                  <option value="credits" data-i18n="usage.sortCredits">按积分消耗</option>
                 </select>
               </div>
             </div>
@@ -367,7 +379,7 @@
                       <th class="num" data-i18n="usage.colTokens">Token 消耗</th>
                       <th class="num" data-i18n="stats.colCacheRate">缓存率</th>
                       <th class="num hide-xs" data-i18n="usage.colLatencyP">延迟 (P50 / P95)</th>
-                      <th class="num hide-md" data-i18n="accounts.colCredits">剩余积分</th>
+                      <th class="num hide-md" data-i18n="usage.colCredits">积分 (已用 / 剩余)</th>
                       <th class="num hide-xs" style="width:132px" data-i18n="usage.colAction">操作</th>
                     </tr>
                   </thead>
@@ -807,13 +819,13 @@
                   <span class="panel-tag mono">CLI 2.192.0</span>
                 </div>
                 <div class="about-hero">
-                  <img class="brand-logo is-lg" src="/workbuddy-logo.svg" alt="WorkBuddy" width="40" height="40">
+                  <img class="brand-logo is-lg" src="./workbuddy-logo.svg" alt="WorkBuddy" width="40" height="40">
                   <div class="about-hero-meta">
                     <div class="about-name-row">
-                      <span class="about-name">WorkBuddy CLI Proxy</span>
+                      <span class="about-name">workbuddy2api-pure</span>
                       <span id="aboutAppVersion" class="panel-tag mono">v0.1.0</span>
                     </div>
-                    <div id="aboutBuildMeta" class="mono muted" style="font-size:12px">codebuddy-cli-proxy</div>
+                    <div id="aboutBuildMeta" class="mono muted" style="font-size:12px">workbuddy2api-pure</div>
                   </div>
                 </div>
                 <p class="about-desc" data-i18n="about.projectDesc">零第三方依赖、纯 Go 单二进制的 CodeBuddy CLI 2.192.0 纯净反代网关。针对多账号隔离与防连坐场景做了定制化开发，移除桌面端与 VSCode 历史包袱。</p>
@@ -1224,6 +1236,6 @@
   </div>
 
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
-  <script src="/app.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>

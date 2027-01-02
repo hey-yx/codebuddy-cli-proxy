@@ -313,6 +313,15 @@ button, input, select, textarea {
 .stat-card:nth-child(2) { animation-delay: 30ms; }
 .stat-card:nth-child(3) { animation-delay: 60ms; }
 .stat-card:nth-child(4) { animation-delay: 90ms; }
+.stat-card:nth-child(5) { animation-delay: 120ms; }
+
+/* Usage overview strip has 5 cards (tokens / requests / cache / latency / credits) */
+#viewUsage .stat-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1100px) {
+  #viewUsage .stat-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #viewUsage .stat-strip .stat-card { min-width: 0; }
+}
+
 
 .stat-top {
   display: flex;
@@ -1182,7 +1191,7 @@ tr:hover .pri-step-btn,
 .usage-filter-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
   flex-wrap: wrap;
 }
@@ -1198,6 +1207,11 @@ tr:hover .pri-step-btn,
 .usage-filter-selects .select {
   min-width: 132px;
   max-width: 220px;
+}
+
+#usageRangeFilter.ui-select,
+#usageRangeFilter.select {
+  min-width: 108px;
 }
 
 .usage-mini-stack {
@@ -1341,6 +1355,8 @@ tr:hover .pri-step-btn,
 .usage-bar-output { fill: var(--zen-warning); }
 .usage-bar-ok { fill: var(--zen-primary); opacity: 0.86; }
 .usage-bar-err { fill: var(--zen-error); }
+.legend-dot.is-credits { background: var(--zen-warning); color: var(--zen-warning); }
+.usage-bar-credits { fill: var(--zen-warning); }
 
 .usage-line-cache {
   fill: none;
@@ -1780,18 +1796,7 @@ tr:hover .pri-step-btn,
 
 @media (max-width: 767px) {
   .usage-filter-bar {
-    flex-direction: column;
     align-items: stretch;
-  }
-
-  .usage-filter-bar > .segmented {
-    width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .usage-filter-bar > .segmented::-webkit-scrollbar {
-    display: none;
   }
 
   .usage-filter-selects {
@@ -2428,6 +2433,41 @@ html[data-theme="dark"] .seg-btn.is-active {
 
 .cell-sub.is-success {
   color: var(--zen-success-fg);
+}
+
+.cell-sub.is-keep {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.cooldown-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  line-height: 1.45;
+}
+
+.cooldown-clear-btn {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--zen-fg-muted);
+  font-size: 11px;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cooldown-clear-btn:hover:not(:disabled) {
+  color: var(--zen-fg);
+}
+
+.cooldown-clear-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .probe-result {

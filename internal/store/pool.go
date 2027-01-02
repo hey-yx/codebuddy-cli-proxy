@@ -19,9 +19,9 @@ import (
 	"sync"
 	"time"
 
-	"codebuddy-cli-proxy/internal/config"
-	"codebuddy-cli-proxy/internal/protocol"
-	"codebuddy-cli-proxy/internal/proxy"
+	"workbuddy2api-pure/internal/config"
+	"workbuddy2api-pure/internal/protocol"
+	"workbuddy2api-pure/internal/proxy"
 )
 
 var (
@@ -37,10 +37,18 @@ var (
 
 	creditsProbeCooldown = 10 * time.Minute
 
-	revokedRe   = regexp.MustCompile(`(?i)\brefresh[ _]token[ _]revoked\b`)
-	code12153Re = regexp.MustCompile(`\b12153\b`)
-	code11140Re = regexp.MustCompile(`"code"\s*:\s*"?(?:11140|11142|17271|17272|17273|17274|17275|17276)"?`)
-	code6021Re  = regexp.MustCompile(`"code"\s*:\s*"?6021"?`)
+	revokedRe      = regexp.MustCompile(`(?i)\brefresh[ _]token[ _]revoked\b`)
+	code12153Re    = regexp.MustCompile(`\b12153\b`)
+	code11140Re    = regexp.MustCompile(`"code"\s*:\s*"?(?:11140|11142|17271|17272|17273|17274|17275|17276)"?`)
+	code6021Re     = regexp.MustCompile(`"code"\s*:\s*"?6021"?`)
+	code6004Re     = regexp.MustCompile(`"code"\s*:\s*"?6004"?`)
+	codeNumRe      = regexp.MustCompile(`"code"\s*:\s*"?(\d{1,6})"?`)
+	resetWallRe    = regexp.MustCompile(`(?i)(?:reset at|将在)\s*(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})`)
+	resetWallTZRe  = regexp.MustCompile(`(?i)(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})\s*UTC[+-]\d{1,2}`)
+	resetOffsetRe  = regexp.MustCompile(`(?i)UTC([+-]\d{1,2})(?::?(\d{2}))?`)
+	unicodeEscRe   = regexp.MustCompile(`\\u([0-9a-fA-F]{4})`)
+	retryAfterRe   = regexp.MustCompile(`(?i)"retry_after"\s*:\s*"?(\d+)"?`)
+	rateLimitMaxTS = int64(4102444800) // 2100-01-01T00:00:00Z
 )
 
 type runtimeState struct {
@@ -56,9 +64,11 @@ type runtimeState struct {
 	lastPersistAt        int64
 	nextHeartbeat        int64
 	configFetchedAt      int64
+	nextConfigFetch      int64
 	hbFailures           int
 	hbInFlight           bool
 	modelCooldowns       map[string]int64
+	modelCooldownMeta    map[string]ModelCooldownView
 	modelCooldownStrikes map[string]int
 	lastError            string
 }
@@ -91,6 +101,7 @@ func NewPool(dataDir string, cfg *config.Manager) (*Pool, error) {
 	if err := os.MkdirAll(acctDir, 0700); err != nil {
 		return nil, err
 	}
+	protocol.LoadModelsCache(filepath.Join(dataDir, "models-cache.json"))
 	p := &Pool{
 		dir:          acctDir,
 		cfg:          cfg,
@@ -147,7 +158,27 @@ func (p *Pool) loadAll() error {
 			_ = p.saveAccount(&a)
 		}
 		p.accounts[a.UID] = &a
-		p.runtime[a.UID] = &runtimeState{modelCooldowns: make(map[string]int64)}
+		rt := &runtimeState{
+			modelCooldowns:    make(map[string]int64),
+			modelCooldownMeta: make(map[string]ModelCooldownView),
+		}
+		now := time.Now().Unix()
+		for m, mc := range a.ModelCaps {
+			if m == "" || mc.ResetAt <= now {
+				delete(a.ModelCaps, m)
+				continue
+			}
+			rt.modelCooldowns[m] = mc.ResetAt
+			rt.modelCooldownMeta[m] = ModelCooldownView{
+				Model:   m,
+				ResetAt: mc.ResetAt,
+				HitAt:   mc.HitAt,
+				Code:    mc.Code,
+				Reason:  mc.Reason,
+				IsCap:   true,
+			}
+		}
+		p.runtime[a.UID] = rt
 	}
 	return nil
 }
@@ -365,20 +396,35 @@ func (p *Pool) PresenceBeat(ctx context.Context, uid string) (time.Duration, err
 		DeviceName:     a.DeviceName,
 	}
 
-	// Step 0: GET /v3/config once per boot (and refresh every 30 min), matching CloudProductManager.
+	// Step 0: GET /v3/config once per boot, then at a randomized 18h-30h interval
+	// (no rigid 30-minute cadence), caching parsed CLI models into protocol.
 	rt := p.ensureRuntime(uid)
 	now := time.Now().Unix()
 	rt.mu.Lock()
-	needConfig := rt.configFetchedAt == 0 || now-rt.configFetchedAt >= 1800
+	needConfig := rt.configFetchedAt == 0 || (rt.nextConfigFetch > 0 && now >= rt.nextConfigFetch)
 	if needConfig {
 		rt.configFetchedAt = now
+		rt.nextConfigFetch = now + nextConfigFetchDelay(true)
 	}
 	rt.mu.Unlock()
 	if needConfig {
 		cfgHdr := protocol.BuildConfigHeaders(sp)
 		if resp, err := p.DoRequest(ctx, a, http.MethodGet, base+protocol.ConfigPath, cfgHdr, nil, 10*time.Second, false); err == nil {
-			_, _ = readResponseBody(resp, 512<<10)
+			raw, _ := readResponseBody(resp, 512<<10)
 			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK && len(raw) > 0 {
+				if models, pErr := protocol.ParseConfigModels(a.Realm, raw); pErr == nil {
+					protocol.UpdateDynamicModels(a.Realm, models)
+				}
+			} else {
+				rt.mu.Lock()
+				rt.nextConfigFetch = now + nextConfigFetchDelay(false)
+				rt.mu.Unlock()
+			}
+		} else {
+			rt.mu.Lock()
+			rt.nextConfigFetch = now + nextConfigFetchDelay(false)
+			rt.mu.Unlock()
 		}
 	}
 
@@ -503,7 +549,10 @@ func (p *Pool) ensureRuntime(uid string) *runtimeState {
 	defer p.mu.Unlock()
 	rt := p.runtime[uid]
 	if rt == nil {
-		rt = &runtimeState{modelCooldowns: make(map[string]int64)}
+		rt = &runtimeState{
+			modelCooldowns:    make(map[string]int64),
+			modelCooldownMeta: make(map[string]ModelCooldownView),
+		}
 		p.runtime[uid] = rt
 	}
 	return rt
@@ -561,6 +610,7 @@ func (p *Pool) Get(uid string) (*Account, bool) {
 		c := *a.Credits
 		cp.Credits = &c
 	}
+	cp.ModelCaps = cloneModelCaps(a.ModelCaps)
 	return &cp, true
 }
 
@@ -598,6 +648,17 @@ func (p *Pool) Import(accounts []*Account) (added, updated int, err error) {
 			}
 			if incoming.Note == "" {
 				incoming.Note = prev.Note
+			}
+			if len(incoming.ModelCaps) == 0 && len(prev.ModelCaps) > 0 {
+				kept := make(map[string]ModelCap)
+				for m, mc := range prev.ModelCaps {
+					if m != "" && mc.ResetAt > now {
+						kept[m] = mc
+					}
+				}
+				if len(kept) > 0 {
+					incoming.ModelCaps = kept
+				}
 			}
 			if incoming.AuthChannel == "" && prev.AuthChannel != "" {
 				incoming.AuthChannel = prev.AuthChannel
@@ -658,6 +719,7 @@ func (p *Pool) Import(accounts []*Account) (added, updated int, err error) {
 					rt.mu.Lock()
 					rt.nextHeartbeat = 0
 					rt.configFetchedAt = 0
+					rt.nextConfigFetch = 0
 					rt.mu.Unlock()
 				}
 			}
@@ -1116,7 +1178,10 @@ func (p *Pool) Pick(realm, model, sessionKey string, exclude map[string]bool) (*
 		}
 		rt := p.runtime[uid]
 		if rt == nil {
-			rt = &runtimeState{modelCooldowns: make(map[string]int64)}
+			rt = &runtimeState{
+				modelCooldowns:    make(map[string]int64),
+				modelCooldownMeta: make(map[string]ModelCooldownView),
+			}
 			p.runtime[uid] = rt
 		}
 		rt.mu.Lock()
@@ -1310,6 +1375,7 @@ func (p *Pool) NoteSuccess(uid, model string) {
 	rt.lastErrorAt = 0
 	if model != "" {
 		delete(rt.modelCooldowns, model)
+		delete(rt.modelCooldownMeta, model)
 		delete(rt.modelCooldownStrikes, model)
 	}
 	shouldPersist := rt.lastPersistAt == 0 || now-rt.lastPersistAt >= 60
@@ -1317,14 +1383,23 @@ func (p *Pool) NoteSuccess(uid, model string) {
 		rt.lastPersistAt = now
 	}
 	rt.mu.Unlock()
-	if shouldPersist {
-		p.mu.Lock()
-		if a := p.accounts[uid]; a != nil {
-			a.LastSuccessAt = now
+	p.mu.Lock()
+	if a := p.accounts[uid]; a != nil {
+		capCleared := false
+		if model != "" && len(a.ModelCaps) > 0 {
+			if _, exists := a.ModelCaps[model]; exists {
+				delete(a.ModelCaps, model)
+				capCleared = true
+			}
+		}
+		if shouldPersist || capCleared {
+			if shouldPersist {
+				a.LastSuccessAt = now
+			}
 			_ = p.saveAccount(a)
 		}
-		p.mu.Unlock()
 	}
+	p.mu.Unlock()
 }
 
 const (
@@ -1337,6 +1412,68 @@ func (p *Pool) NoteModelCooldown(uid, model string, wait time.Duration, reason s
 	p.NoteModelCooldownWithBackoff(uid, model, wait, wait > 0, reason)
 }
 
+// NoteModelCapCooldown records a model-level 429 with an explicit upstream
+// reset wall clock (e.g. code 6004). It persists the reset instant to the
+// account JSON file so cooldowns survive process restarts.
+func (p *Pool) NoteModelCapCooldown(uid, model string, resetAt int64, code int, isCap bool, reason string) {
+	now := time.Now().Unix()
+	if model == "" || resetAt <= now || resetAt > rateLimitMaxTS {
+		return
+	}
+	short := truncate(reason, 200)
+	rt := p.ensureRuntime(uid)
+	rt.mu.Lock()
+	if rt.modelCooldowns == nil {
+		rt.modelCooldowns = make(map[string]int64)
+	}
+	if rt.modelCooldownMeta == nil {
+		rt.modelCooldownMeta = make(map[string]ModelCooldownView)
+	}
+	if resetAt >= rt.modelCooldowns[model] {
+		rt.modelCooldowns[model] = resetAt
+		rt.modelCooldownMeta[model] = ModelCooldownView{
+			Model:   model,
+			ResetAt: resetAt,
+			HitAt:   now,
+			Code:    code,
+			Reason:  short,
+			IsCap:   isCap,
+		}
+	}
+	if isCap {
+		rt.lastError = "模型额度限流 (6004): " + truncate(reason, 140)
+	} else {
+		rt.lastError = short
+	}
+	rt.lastErrorAt = now
+	rt.mu.Unlock()
+
+	if !isCap {
+		return
+	}
+	p.mu.Lock()
+	if a := p.accounts[uid]; a != nil {
+		if a.ModelCaps == nil {
+			a.ModelCaps = make(map[string]ModelCap)
+		}
+		for m, mc := range a.ModelCaps {
+			if mc.ResetAt <= now {
+				delete(a.ModelCaps, m)
+			}
+		}
+		if prev, ok := a.ModelCaps[model]; !ok || resetAt >= prev.ResetAt {
+			a.ModelCaps[model] = ModelCap{
+				Code:    code,
+				Reason:  short,
+				HitAt:   now,
+				ResetAt: resetAt,
+			}
+			_ = p.saveAccount(a)
+		}
+	}
+	p.mu.Unlock()
+}
+
 // NoteModelCooldownWithBackoff cools down a single (account, model) pair.
 // When upstream supplies Retry-After, it is honored verbatim (capped by the caller).
 // Otherwise exponential backoff (30s -> 60s -> 120s -> ... -> 600s) with ±20% jitter is applied.
@@ -1346,6 +1483,9 @@ func (p *Pool) NoteModelCooldownWithBackoff(uid, model string, retryAfter time.D
 	defer rt.mu.Unlock()
 	if rt.modelCooldowns == nil {
 		rt.modelCooldowns = make(map[string]int64)
+	}
+	if rt.modelCooldownMeta == nil {
+		rt.modelCooldownMeta = make(map[string]ModelCooldownView)
 	}
 	if rt.modelCooldownStrikes == nil {
 		rt.modelCooldownStrikes = make(map[string]int)
@@ -1370,11 +1510,29 @@ func (p *Pool) NoteModelCooldownWithBackoff(uid, model string, retryAfter time.D
 	if wait%time.Second != 0 {
 		until++
 	}
+	short := truncate(reason, 200)
 	if model != "" && until > rt.modelCooldowns[model] {
 		rt.modelCooldowns[model] = until
+		rt.modelCooldownMeta[model] = ModelCooldownView{
+			Model:   model,
+			ResetAt: until,
+			HitAt:   now,
+			Code:    ParseRateLimitCode(reason),
+			Reason:  short,
+			IsCap:   false,
+		}
 	}
-	rt.lastError = truncate(reason, 200)
+	rt.lastError = short
 	rt.lastErrorAt = now
+}
+
+func nextConfigFetchDelay(ok bool) int64 {
+	if ok {
+		// Randomized 18h-30h window so /v3/config never fires on a rigid cadence.
+		return int64((18*time.Hour + time.Duration(rand.Int63n(int64(12*time.Hour)))) / time.Second)
+	}
+	// On transient error, retry after a randomized 2h-6h window.
+	return int64((2*time.Hour + time.Duration(rand.Int63n(int64(4*time.Hour)))) / time.Second)
 }
 
 func cooldownBackoffDuration(strikes int, jitterSample float64) time.Duration {
@@ -1398,16 +1556,79 @@ func cooldownBackoffDuration(strikes int, jitterSample float64) time.Duration {
 	return time.Duration(sec * float64(time.Second))
 }
 
+// ClearModelCooldown manually clears model cooldown(s) and persisted 6004 caps
+// for uid. If model is empty, all model cooldowns for uid are cleared.
+// Returns the number of entries cleared.
+func (p *Pool) ClearModelCooldown(uid, model string) (int, error) {
+	m := strings.TrimSpace(model)
+	p.mu.Lock()
+	a, ok := p.accounts[uid]
+	if !ok {
+		p.mu.Unlock()
+		return 0, errors.New("账号不存在")
+	}
+	cleared := 0
+	if m == "" {
+		if len(a.ModelCaps) > 0 {
+			cleared += len(a.ModelCaps)
+			a.ModelCaps = nil
+			_ = p.saveAccount(a)
+		}
+	} else if len(a.ModelCaps) > 0 {
+		if _, exists := a.ModelCaps[m]; exists {
+			delete(a.ModelCaps, m)
+			cleared++
+			_ = p.saveAccount(a)
+		}
+	}
+	rt := p.runtime[uid]
+	p.mu.Unlock()
+
+	if rt != nil {
+		rt.mu.Lock()
+		if m == "" {
+			if n := len(rt.modelCooldowns); n > cleared {
+				cleared = n
+			}
+			clear(rt.modelCooldowns)
+			clear(rt.modelCooldownMeta)
+			clear(rt.modelCooldownStrikes)
+		} else {
+			if _, exists := rt.modelCooldowns[m]; exists {
+				if cleared == 0 {
+					cleared = 1
+				}
+				delete(rt.modelCooldowns, m)
+			}
+			delete(rt.modelCooldownMeta, m)
+			delete(rt.modelCooldownStrikes, m)
+		}
+		rt.mu.Unlock()
+	}
+	if cleared > 0 {
+		p.NotifySlotsChanged()
+	}
+	return cleared, nil
+}
+
 // MinModelCooldownRemaining returns the shortest remaining cooldown (in seconds)
 // among enabled, non-banned, non-revoked accounts in realm for model.
 // Returns 0 if no eligible account is currently cooling for that model.
 func (p *Pool) MinModelCooldownRemaining(realm, model string) int64 {
+	_, rem := p.MinModelCooldownReset(realm, model)
+	return rem
+}
+
+// MinModelCooldownReset returns the earliest upcoming cooldown reset epoch and
+// remaining seconds among enabled, non-banned, non-revoked accounts in realm
+// for model. Returns (0, 0) if no eligible account is currently cooling.
+func (p *Pool) MinModelCooldownReset(realm, model string) (int64, int64) {
 	r := strings.ToLower(strings.TrimSpace(realm))
 	if model == "" {
-		return 0
+		return 0, 0
 	}
 	now := time.Now().Unix()
-	var minRem int64
+	var minUntil int64
 
 	p.mu.RLock()
 	for uid, a := range p.accounts {
@@ -1425,14 +1646,17 @@ func (p *Pool) MinModelCooldownRemaining(realm, model string) int64 {
 		if balUntil > now {
 			continue
 		}
-		if rem := until - now; rem > 0 {
-			if minRem == 0 || rem < minRem {
-				minRem = rem
+		if until > now {
+			if minUntil == 0 || until < minUntil {
+				minUntil = until
 			}
 		}
 	}
 	p.mu.RUnlock()
-	return minRem
+	if minUntil <= now {
+		return 0, 0
+	}
+	return minUntil, minUntil - now
 }
 
 func nextCN4AM() int64 {
@@ -1521,6 +1745,137 @@ func IsQueueFullBody(status int, body string) bool {
 	}
 	low := strings.ToLower(body)
 	return code6021Re.MatchString(body) || strings.Contains(low, "queue.full")
+}
+
+// IsCapLimitBody reports whether upstream returned the model-level quota-cap
+// code 6004 (the only code whose body carries an authoritative reset wall clock).
+func IsCapLimitBody(body string) bool {
+	return code6004Re.MatchString(body)
+}
+
+// ParseRateLimitCode extracts a numeric upstream error code (e.g. 6004, 14003)
+// from a 429 response body, returning 0 if unavailable.
+func ParseRateLimitCode(body string) int {
+	m := codeNumRe.FindStringSubmatch(body)
+	if len(m) < 2 {
+		return 0
+	}
+	var code int
+	for _, ch := range m[1] {
+		code = code*10 + int(ch-'0')
+	}
+	return code
+}
+
+func unescapeBody(body string) string {
+	if !strings.Contains(body, `\u`) {
+		return body
+	}
+	return unicodeEscRe.ReplaceAllStringFunc(body, func(s string) string {
+		var r rune
+		if _, err := fmt.Sscanf(s[2:], "%x", &r); err != nil {
+			return s
+		}
+		return string(r)
+	})
+}
+
+// ParseRateLimitReset extracts an absolute reset epoch (seconds) from an
+// upstream 429 body such as:
+//   - "... your usage will reset at 2026-09-19 18:29:03 UTC+8 ..."
+//   - "您的使用量已超出频率限制，将在 2026-10-02 16:00:34 UTC+8 重置 ..."
+// Returns 0 when absent, unparseable, already in the past, or beyond 2100-01-01.
+func ParseRateLimitReset(body string) int64 {
+	return parseRateLimitResetAt(body, time.Now().Unix())
+}
+
+func parseRateLimitResetAt(body string, now int64) int64 {
+	if strings.TrimSpace(body) == "" {
+		return 0
+	}
+	text := unescapeBody(body)
+	idx := resetWallRe.FindStringSubmatchIndex(text)
+	if len(idx) < 4 {
+		idx = resetWallTZRe.FindStringSubmatchIndex(text)
+	}
+	if len(idx) < 4 {
+		return 0
+	}
+	stamp := strings.ReplaceAll(text[idx[2]:idx[3]], "T", " ")
+
+	loc := config.Timezone()
+	// Prefer an offset immediately following the matched timestamp so an earlier
+	// UTC+0 requestTime in the same JSON body cannot hijack the timezone.
+	tailEnd := idx[3] + 24
+	if tailEnd > len(text) {
+		tailEnd = len(text)
+	}
+	tz := resetOffsetRe.FindStringSubmatch(text[idx[3]:tailEnd])
+	if len(tz) < 2 {
+		tz = resetOffsetRe.FindStringSubmatch(text)
+	}
+	if len(tz) >= 2 {
+		var hours, minutes int
+		_, _ = fmt.Sscanf(tz[1], "%d", &hours)
+		if len(tz) >= 3 && tz[2] != "" {
+			_, _ = fmt.Sscanf(tz[2], "%d", &minutes)
+		}
+		if hours >= -14 && hours <= 14 && minutes >= 0 && minutes < 60 {
+			offset := hours*3600 + minutes*60
+			if hours < 0 {
+				offset = hours*3600 - minutes*60
+			}
+			loc = time.FixedZone("UTC-parsed", offset)
+		}
+	}
+
+	t, err := time.ParseInLocation("2006-01-02 15:04:05", stamp, loc)
+	if err != nil {
+		return 0
+	}
+	epoch := t.Unix()
+	if epoch <= now || epoch > rateLimitMaxTS {
+		return 0
+	}
+	return epoch
+}
+
+// ParseRetryAfterBody extracts retry_policy.retry_after (or top-level
+// retry_after) seconds from an upstream JSON 429 body (e.g. code 14003).
+func ParseRetryAfterBody(body string) (time.Duration, bool) {
+	if strings.TrimSpace(body) == "" {
+		return 0, false
+	}
+	var env struct {
+		RetryAfter  flexFloat `json:"retry_after"`
+		RetryPolicy struct {
+			RetryAfter flexFloat `json:"retry_after"`
+		} `json:"retry_policy"`
+	}
+	var sec float64
+	if json.Unmarshal([]byte(body), &env) == nil {
+		if env.RetryPolicy.RetryAfter.set {
+			sec = env.RetryPolicy.RetryAfter.val
+		} else if env.RetryAfter.set {
+			sec = env.RetryAfter.val
+		}
+	}
+	if sec <= 0 {
+		if m := retryAfterRe.FindStringSubmatch(body); len(m) >= 2 {
+			var n int
+			if _, err := fmt.Sscanf(m[1], "%d", &n); err == nil && n > 0 {
+				sec = float64(n)
+			}
+		}
+	}
+	if sec <= 0 {
+		return 0, false
+	}
+	if sec > 3600 {
+		sec = 3600
+	}
+	d := time.Duration(math.Ceil(sec)) * time.Second
+	return d, true
 }
 
 func isRevocationError(status int, body string) string {
@@ -1923,11 +2278,25 @@ func (p *Pool) Views() []AccountView {
 		lastErrAt := rt.lastErrorAt
 		lastSuccAt := rt.lastSuccessAt
 		cds := make(map[string]int64)
+		var cdDetails []ModelCooldownView
 		for m, ts := range rt.modelCooldowns {
 			if ts > now {
 				cds[m] = ts
+				meta := rt.modelCooldownMeta[m]
+				meta.Model = m
+				meta.ResetAt = ts
+				cdDetails = append(cdDetails, meta)
 			}
 		}
+		sort.Slice(cdDetails, func(i, j int) bool {
+			if cdDetails[i].IsCap != cdDetails[j].IsCap {
+				return cdDetails[i].IsCap
+			}
+			if cdDetails[i].ResetAt != cdDetails[j].ResetAt {
+				return cdDetails[i].ResetAt < cdDetails[j].ResetAt
+			}
+			return cdDetails[i].Model < cdDetails[j].Model
+		})
 		rt.mu.Unlock()
 		if a.LastSuccessAt > lastSuccAt {
 			lastSuccAt = a.LastSuccessAt
@@ -2018,10 +2387,11 @@ func (p *Pool) Views() []AccountView {
 			Credits:           a.Credits,
 			CreditHistory:     cloneCreditHistory(a.CreditHistory),
 			Note:              a.Note,
-			Inflight:          inflight,
-			BalanceUntil:      balUntil,
-			ModelCooldowns:    cds,
-			Status:            status,
+			Inflight:             inflight,
+			BalanceUntil:         balUntil,
+			ModelCooldowns:       cds,
+			ModelCooldownDetails: cdDetails,
+			Status:               status,
 			TuringMode:        turingMode,
 			PreviewHeaders:    preview,
 			AddedAt:           a.AddedAt,
@@ -2122,6 +2492,17 @@ func cloneCreditHistory(src []CreditHistoryItem) []CreditHistoryItem {
 	}
 	out := make([]CreditHistoryItem, len(src))
 	copy(out, src)
+	return out
+}
+
+func cloneModelCaps(src map[string]ModelCap) map[string]ModelCap {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make(map[string]ModelCap, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
 	return out
 }
 

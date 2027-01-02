@@ -26,9 +26,9 @@ import (
 	"sync"
 	"time"
 
-	"codebuddy-cli-proxy/internal/buildinfo"
-	"codebuddy-cli-proxy/internal/config"
-	"codebuddy-cli-proxy/internal/proxy"
+	"workbuddy2api-pure/internal/buildinfo"
+	"workbuddy2api-pure/internal/config"
+	"workbuddy2api-pure/internal/proxy"
 )
 
 const (
@@ -52,7 +52,7 @@ const (
 	maxBinaryBytes       = 128 << 20 // 128 MB
 	maxReleaseNotesRunes = 4000
 	checksumsAssetName   = "SHA256SUMS.txt"
-	userAgent            = "codebuddy-cli-proxy-updater"
+	userAgent            = "workbuddy2api-pure-updater"
 	smokeTestTimeout     = 5 * time.Second
 	restartDelay         = 600 * time.Millisecond
 )
@@ -194,7 +194,7 @@ type Manager struct {
 
 func configuredRepo(optRepo string) string {
 	candidates := []string{
-		strings.TrimSpace(os.Getenv("CCP_UPDATE_REPO")),
+		config.Env("WBP_UPDATE_REPO", "CCP_UPDATE_REPO"),
 		strings.TrimSpace(optRepo),
 		strings.TrimSpace(buildinfo.Repo),
 	}
@@ -203,7 +203,7 @@ func configuredRepo(optRepo string) string {
 			return c
 		}
 	}
-	return "hey-yx/codebuddy-cli-proxy"
+	return "hey-yx/workbuddy2api-pure"
 }
 
 func NewManager(opts Options) *Manager {
@@ -532,6 +532,8 @@ func expectedAssetNames(ver, goos, goarch string) []string {
 	}
 	clean := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(ver), "v"), "V")
 	return []string{
+		fmt.Sprintf("workbuddy2api-pure_%s_%s_%s%s", clean, goos, goarch, ext),
+		fmt.Sprintf("workbuddy2api-pure_v%s_%s_%s%s", clean, goos, goarch, ext),
 		fmt.Sprintf("codebuddy-cli-proxy_%s_%s_%s%s", clean, goos, goarch, ext),
 		fmt.Sprintf("codebuddy-cli-proxy_v%s_%s_%s%s", clean, goos, goarch, ext),
 	}
@@ -1020,14 +1022,25 @@ func (m *Manager) downloadWithHash(ctx context.Context, client *http.Client, ass
 }
 
 func extractBinary(archivePath, assetName, dstPath, goos string) error {
-	wantName := "codebuddy-cli-proxy"
+	wantName := "workbuddy2api-pure"
+	legacyName := "codebuddy-cli-proxy"
 	if goos == "windows" {
-		wantName = "codebuddy-cli-proxy.exe"
+		wantName = "workbuddy2api-pure.exe"
+		legacyName = "codebuddy-cli-proxy.exe"
 	}
+	var err error
 	if strings.HasSuffix(strings.ToLower(assetName), ".zip") {
-		return extractFromZip(archivePath, wantName, dstPath)
+		err = extractFromZip(archivePath, wantName, dstPath)
+		if err != nil {
+			err = extractFromZip(archivePath, legacyName, dstPath)
+		}
+		return err
 	}
-	return extractFromTarGz(archivePath, wantName, dstPath)
+	err = extractFromTarGz(archivePath, wantName, dstPath)
+	if err != nil {
+		err = extractFromTarGz(archivePath, legacyName, dstPath)
+	}
+	return err
 }
 
 func extractFromTarGz(archivePath, wantName, dstPath string) error {
@@ -1126,8 +1139,9 @@ func smokeTestBinary(ctx context.Context, binPath string) error {
 	if err != nil {
 		return fmt.Errorf("%v (%s)", err, strings.TrimSpace(string(out)))
 	}
-	if !strings.Contains(string(out), "codebuddy-cli-proxy") {
-		return fmt.Errorf("输出不符合预期: %q", strings.TrimSpace(string(out)))
+	outStr := string(out)
+	if !strings.Contains(outStr, "workbuddy2api-pure") && !strings.Contains(outStr, "codebuddy-cli-proxy") {
+		return fmt.Errorf("输出不符合预期: %q", strings.TrimSpace(outStr))
 	}
 	return nil
 }

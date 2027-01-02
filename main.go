@@ -14,14 +14,14 @@ import (
 	"syscall"
 	"time"
 
-	"codebuddy-cli-proxy/internal/buildinfo"
-	"codebuddy-cli-proxy/internal/config"
-	"codebuddy-cli-proxy/internal/protocol"
-	"codebuddy-cli-proxy/internal/proxy"
-	"codebuddy-cli-proxy/internal/server"
-	"codebuddy-cli-proxy/internal/store"
-	"codebuddy-cli-proxy/internal/updater"
-	"codebuddy-cli-proxy/web"
+	"workbuddy2api-pure/internal/buildinfo"
+	"workbuddy2api-pure/internal/config"
+	"workbuddy2api-pure/internal/protocol"
+	"workbuddy2api-pure/internal/proxy"
+	"workbuddy2api-pure/internal/server"
+	"workbuddy2api-pure/internal/store"
+	"workbuddy2api-pure/internal/updater"
+	"workbuddy2api-pure/web"
 )
 
 func main() {
@@ -41,7 +41,7 @@ func main() {
 
 	dataDir := strings.TrimSpace(*dataDirFlag)
 	if dataDir == "" {
-		dataDir = strings.TrimSpace(os.Getenv("CCP_DATA_DIR"))
+		dataDir = config.Env("WBP_DATA_DIR", "CCP_DATA_DIR")
 	}
 	if dataDir == "" {
 		dataDir = "./data"
@@ -65,7 +65,7 @@ func main() {
 
 	presenceCtx, presenceCancel := context.WithCancel(context.Background())
 	defer presenceCancel()
-	if os.Getenv("CCP_DISABLE_PRESENCE") != "1" {
+	if config.Env("WBP_DISABLE_PRESENCE", "CCP_DISABLE_PRESENCE") != "1" {
 		pool.StartPresence(presenceCtx)
 	}
 
@@ -97,7 +97,7 @@ func main() {
 	var webFS fs.FS = web.Files
 	webDir := strings.TrimSpace(*webDirFlag)
 	if webDir == "" {
-		webDir = strings.TrimSpace(os.Getenv("CCP_WEB_DIR"))
+		webDir = config.Env("WBP_WEB_DIR", "CCP_WEB_DIR")
 	}
 	if webDir != "" {
 		info, err := os.Stat(webDir)
@@ -119,7 +119,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("codebuddy-cli-proxy v%s (pure CodeBuddy CLI %s)", server.Version, protocol.CLIVersion)
+		log.Printf("workbuddy2api-pure v%s (WorkBuddy Desktop + CodeBuddy CLI %s)", server.Version, protocol.CLIVersion)
 		log.Printf("transport : %s (node=%s)", pool.TransportMode(), pool.NodeVersion())
 		log.Printf("dashboard : http://%s/", displayHost(listenAddr))
 		log.Printf("openai api: http://%s/v1", displayHost(listenAddr))

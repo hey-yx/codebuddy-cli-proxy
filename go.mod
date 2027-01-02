@@ -1,3 +1,3 @@
-module codebuddy-cli-proxy
+module workbuddy2api-pure
 
 go 1.22

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"codebuddy-cli-proxy/internal/config"
+	"workbuddy2api-pure/internal/config"
 )
 
 func TestDeviceTokenLoaderAndPrecedence(t *testing.T) {

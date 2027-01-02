@@ -2,8 +2,8 @@ root = "."
 tmp_dir = "bin"
 
 [build]
-  cmd = "go build -o ./bin/codebuddy-cli-proxy ."
-  bin = "./bin/codebuddy-cli-proxy"
+  cmd = "go build -o ./bin/workbuddy2api-pure ."
+  bin = "./bin/workbuddy2api-pure"
   args_bin = ["--addr", "127.0.0.1:8790", "--data-dir", "./data", "--web-dir", "./web"]
   include_ext = ["go", "mjs"]
   exclude_dir = ["bin", "dist", "data", "web", "docs", ".git", ".github"]

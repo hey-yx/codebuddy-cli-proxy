@@ -13,17 +13,18 @@ import (
 	"sync"
 	"time"
 
-	"codebuddy-cli-proxy/internal/buildinfo"
-	"codebuddy-cli-proxy/internal/config"
-	"codebuddy-cli-proxy/internal/protocol"
-	"codebuddy-cli-proxy/internal/store"
-	"codebuddy-cli-proxy/internal/updater"
+	"workbuddy2api-pure/internal/buildinfo"
+	"workbuddy2api-pure/internal/config"
+	"workbuddy2api-pure/internal/protocol"
+	"workbuddy2api-pure/internal/store"
+	"workbuddy2api-pure/internal/updater"
 )
 
 var Version = buildinfo.NormalizedVersion()
 
 const (
-	sessionCookieName   = "ccp_session"
+	sessionCookieName       = "wbp_session"
+	legacySessionCookieName = "ccp_session"
 	sessionTTL          = 7 * 24 * time.Hour
 	maxRequestLogs      = 10000
 	listRequestLimit    = 200
@@ -121,6 +122,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/admin/accounts/{uid}/refresh", s.requireAdmin(s.handleRefreshAccount))
 	s.mux.HandleFunc("POST /api/admin/accounts/{uid}/credits", s.requireAdmin(s.handleCreditsAccount))
 	s.mux.HandleFunc("POST /api/admin/accounts/{uid}/test", s.requireAdmin(s.handleTestAccount))
+	s.mux.HandleFunc("POST /api/admin/accounts/{uid}/cooldowns/clear", s.requireAdmin(s.handleClearAccountCooldown))
 	s.mux.HandleFunc("POST /api/admin/hold/clear", s.requireAdmin(s.handleClearHold))
 
 	s.mux.HandleFunc("GET /api/admin/requests", s.requireAdmin(s.handleListRequests))
@@ -299,12 +301,22 @@ func (s *Server) createSession() string {
 	return tok
 }
 
+func readSessionCookie(r *http.Request) string {
+	if c, err := r.Cookie(sessionCookieName); err == nil && strings.TrimSpace(c.Value) != "" {
+		return strings.TrimSpace(c.Value)
+	}
+	if c, err := r.Cookie(legacySessionCookieName); err == nil && strings.TrimSpace(c.Value) != "" {
+		return strings.TrimSpace(c.Value)
+	}
+	return ""
+}
+
 func (s *Server) validSession(r *http.Request) bool {
-	c, err := r.Cookie(sessionCookieName)
-	if err != nil || strings.TrimSpace(c.Value) == "" {
+	val := readSessionCookie(r)
+	if val == "" {
 		return false
 	}
-	key := hashSessionToken(c.Value)
+	key := hashSessionToken(val)
 	now := time.Now().Unix()
 	s.sessMu.RLock()
 	exp, ok := s.sessions[key]
@@ -316,11 +328,11 @@ func (s *Server) validSession(r *http.Request) bool {
 }
 
 func (s *Server) deleteSession(r *http.Request) {
-	c, err := r.Cookie(sessionCookieName)
-	if err != nil || c.Value == "" {
+	val := readSessionCookie(r)
+	if val == "" {
 		return
 	}
-	key := hashSessionToken(c.Value)
+	key := hashSessionToken(val)
 	s.sessMu.Lock()
 	delete(s.sessions, key)
 	s.persistSessionsLocked()
@@ -329,8 +341,8 @@ func (s *Server) deleteSession(r *http.Request) {
 
 func (s *Server) revokeOtherSessions(r *http.Request) {
 	keepKey := ""
-	if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" {
-		keepKey = hashSessionToken(c.Value)
+	if val := readSessionCookie(r); val != "" {
+		keepKey = hashSessionToken(val)
 	}
 	s.sessMu.Lock()
 	next := make(map[string]int64)

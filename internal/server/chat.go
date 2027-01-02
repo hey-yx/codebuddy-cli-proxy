@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"codebuddy-cli-proxy/internal/protocol"
-	"codebuddy-cli-proxy/internal/store"
+	"workbuddy2api-pure/internal/protocol"
+	"workbuddy2api-pure/internal/store"
 )
 
 const maxChatBodyBytes = 16 << 20
@@ -98,6 +98,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	lastErrCode := "service_unavailable"
 	lastStatus := http.StatusServiceUnavailable
 	retryAfterSec := 0
+	var resetAtEpoch int64
 	var totalQueueWaitMs int64
 	refreshed := make(map[string]bool)
 
@@ -119,10 +120,8 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				})
 				return
 			}
-			if lastErr == "" {
-				lastErr = pickErr.Error()
-			}
 			if errors.Is(pickErr, store.ErrPoolHold) {
+				lastErr = pickErr.Error()
 				lastStatus = http.StatusTooManyRequests
 				lastErrCode = "rate_limit_exceeded"
 				rem := s.pool.HoldRemaining(realm)
@@ -130,14 +129,25 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 					rem = 1
 				}
 				retryAfterSec = int(rem)
+				resetAtEpoch = time.Now().Unix() + rem
 			} else if errors.Is(pickErr, store.ErrAllBusy) || errors.Is(pickErr, store.ErrQueueFull) || errors.Is(pickErr, store.ErrQueueTimeout) {
+				if lastErr == "" {
+					lastErr = pickErr.Error()
+				}
 				lastStatus = http.StatusTooManyRequests
 				lastErrCode = "rate_limit_exceeded"
 				retryAfterSec = 2
 			} else if errors.Is(pickErr, store.ErrSwitchCooldown) {
+				if lastErr != "" && !strings.Contains(lastErr, pickErr.Error()) {
+					lastErr = fmt.Sprintf("%s（上一跳: %s）", pickErr.Error(), lastErr)
+				} else if lastErr == "" {
+					lastErr = pickErr.Error()
+				}
 				lastStatus = http.StatusTooManyRequests
 				lastErrCode = "rate_limit_exceeded"
 				retryAfterSec = 3
+			} else if lastErr == "" {
+				lastErr = pickErr.Error()
 			}
 			break
 		}
@@ -282,8 +292,18 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if resp.StatusCode == http.StatusTooManyRequests {
-				wait, hasRetryAfter := parseRetryAfter(resp.Header.Get("Retry-After"))
-				s.pool.NoteModelCooldownWithBackoff(acc.UID, upstreamModel, wait, hasRetryAfter, errText)
+				if resetAt := store.ParseRateLimitReset(errText); resetAt > 0 {
+					s.pool.NoteModelCapCooldown(acc.UID, upstreamModel, resetAt, store.ParseRateLimitCode(errText), store.IsCapLimitBody(errText), errText)
+					if resetAtEpoch == 0 || resetAt < resetAtEpoch {
+						resetAtEpoch = resetAt
+					}
+				} else {
+					wait, hasRetryAfter := parseRetryAfter(resp.Header.Get("Retry-After"))
+					if !hasRetryAfter {
+						wait, hasRetryAfter = store.ParseRetryAfterBody(errText)
+					}
+					s.pool.NoteModelCooldownWithBackoff(acc.UID, upstreamModel, wait, hasRetryAfter, errText)
+				}
 				release()
 				tried[acc.UID] = true
 				continue
@@ -387,12 +407,23 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		if lastErrCode == "service_unavailable" {
 			lastErrCode = "rate_limit_exceeded"
 		}
-		if retryAfterSec <= 0 {
-			if rem := s.pool.MinModelCooldownRemaining(realm, upstreamModel); rem > 0 {
-				if rem > 120 {
-					rem = 120
+		if minReset, minRem := s.pool.MinModelCooldownReset(realm, upstreamModel); minRem > 0 {
+			if resetAtEpoch == 0 || (minReset > 0 && minReset < resetAtEpoch) {
+				resetAtEpoch = minReset
+			}
+			if retryAfterSec <= 0 {
+				if minRem > 120 {
+					minRem = 120
 				}
-				retryAfterSec = int(rem)
+				retryAfterSec = int(minRem)
+			}
+		}
+		if resetAtEpoch > time.Now().Unix() {
+			iso := time.Unix(resetAtEpoch, 0).UTC().Format(time.RFC3339)
+			w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(resetAtEpoch, 10))
+			w.Header().Set("X-RateLimit-Reset-At", iso)
+			if !strings.Contains(lastErr, "resets at ") {
+				lastErr = fmt.Sprintf("%s (resets at %s)", lastErr, iso)
 			}
 		}
 	}
@@ -637,10 +668,16 @@ func extractUsage(u map[string]any, dst *usageStats) {
 			dst.ReasoningTokens = n
 		}
 	}
+	// Upstream returns the billable amount as a positive number on the usage
+	// object (observed keys: credit). Keep the first positive value seen:
+	// the last usage chunk of a stream is an aggregated tail and is allowed to
+	// repeat the same amount, but a later partial value must not overwrite it.
 	for _, key := range []string{"credit", "credits", "credit_cost", "used_credits", "consumed_credits"} {
 		if f, ok := floatFromAny(u[key]); ok && f > 0 {
-			dst.Credits = f
-			dst.HasCredits = true
+			if !dst.HasCredits || f > dst.Credits {
+				dst.Credits = f
+				dst.HasCredits = true
+			}
 			break
 		}
 	}

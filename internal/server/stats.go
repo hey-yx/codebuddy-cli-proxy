@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"codebuddy-cli-proxy/internal/config"
+	"workbuddy2api-pure/internal/config"
 )
 
 type usageBucket struct {
@@ -308,7 +308,7 @@ func (s *timeSeriesBucket) finalize() {
 	}
 }
 
-// cnTZ anchors "today" and hourly/daily labels to the configured timezone (CCP_TZ / TZ, default UTC+8).
+// cnTZ anchors "today" and hourly/daily labels to the configured timezone (WBP_TZ / legacy CCP_TZ / TZ, default UTC+8).
 var cnTZ = config.Timezone()
 
 func startOfCNDay(t time.Time) time.Time {

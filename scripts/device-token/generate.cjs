@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// External X-Device-Token feeder for codebuddy-cli-proxy & account-oauth-hub.
+// External X-Device-Token feeder for workbuddy2api-pure & account-oauth-hub.
 //
 // Calls an official local TuringShield SDK to generate a real v3:... token,
 // then atomically writes it to a file (--out) and/or pushes it to a gateway API

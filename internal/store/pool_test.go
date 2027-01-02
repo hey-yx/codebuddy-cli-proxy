@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"codebuddy-cli-proxy/internal/config"
-	"codebuddy-cli-proxy/internal/protocol"
+	"workbuddy2api-pure/internal/config"
+	"workbuddy2api-pure/internal/protocol"
 )
 
 const testJWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1aWRfMSIsImV4cCI6MTk5OTk5OTk5OX0.sig"
@@ -1288,5 +1288,198 @@ func TestFetchCreditsRecordsHistoryDelta(t *testing.T) {
 	last := views[0].CreditHistory[1]
 	if last.Remain != 470 || last.Delta != -10.25 {
 		t.Fatalf("expected remain=470 delta=-10.25, got %+v", last)
+	}
+}
+
+func TestParseRateLimitResetAndRetryAfterBody(t *testing.T) {
+	now := time.Date(2027, 1, 1, 13, 30, 0, 0, time.UTC).Unix() // 2027-01-01 21:30:00 UTC+8
+	want := time.Date(2027, 1, 2, 3, 52, 0, 0, time.UTC).Unix() // 2027-01-02 11:52:00 UTC+8
+
+	cases := []struct {
+		name string
+		body string
+		want int64
+	}{
+		{
+			name: "zh 6004",
+			body: `{"code":6004,"msg":"您的使用量已超出频率限制，将在 2027-01-02 11:52:00 UTC+8 重置"}`,
+			want: want,
+		},
+		{
+			name: "en 6004",
+			body: `{"code":6004,"msg":"usage exceeds frequency limit, your usage will reset at 2027-01-02 11:52:00 UTC+8"}`,
+			want: want,
+		},
+		{
+			name: "unicode escaped zh",
+			body: `{"code":"6004","msg":"\u5c06\u5728 2027-01-02 11:52:00 UTC+8 \u91cd\u7f6e"}`,
+			want: want,
+		},
+		{
+			name: "negative offset",
+			body: `{"code":6004,"msg":"reset at 2027-01-01 22:52:00 UTC-5"}`,
+			want: want,
+		},
+		{
+			name: "half hour offset",
+			body: `{"code":6004,"msg":"reset at 2027-01-02 09:22:00 UTC+5:30"}`,
+			want: want,
+		},
+		{
+			name: "past ignored",
+			body: `{"code":6004,"msg":"将在 2027-01-01 21:29:59 UTC+8 重置"}`,
+			want: 0,
+		},
+		{
+			name: "far future ignored",
+			body: `{"code":6004,"msg":"reset at 2150-01-01 00:00:00 UTC+0"}`,
+			want: 0,
+		},
+		{
+			name: "14003 no wall clock",
+			body: `{"code":14003,"msg":"too many requests","retry_policy":{"retry":true,"retry_after":30}}`,
+			want: 0,
+		},
+	}
+	for _, tc := range cases {
+		if got := parseRateLimitResetAt(tc.body, now); got != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.name, got, tc.want)
+		}
+	}
+
+	if !IsCapLimitBody(`{"code":6004,"msg":"cap"}`) || !IsCapLimitBody(`{"code":"6004"}`) {
+		t.Fatalf("expected 6004 to match IsCapLimitBody")
+	}
+	if IsCapLimitBody(`{"code":14003,"msg":"too many requests"}`) {
+		t.Fatalf("14003 must not match IsCapLimitBody")
+	}
+	if got := ParseRateLimitCode(`{"code":14003,"msg":"too many"}`); got != 14003 {
+		t.Fatalf("expected code 14003, got %d", got)
+	}
+	if d, ok := ParseRetryAfterBody(`{"code":14003,"retry_policy":{"retry":true,"retry_after":30}}`); !ok || d != 30*time.Second {
+		t.Fatalf("expected (30s, true), got (%v, %v)", d, ok)
+	}
+	if d, ok := ParseRetryAfterBody(`{"retry_after":"9999"}`); !ok || d != 3600*time.Second {
+		t.Fatalf("expected cap at 3600s, got (%v, %v)", d, ok)
+	}
+	if d, ok := ParseRetryAfterBody(`{"code":14003}`); ok || d != 0 {
+		t.Fatalf("expected (0, false), got (%v, %v)", d, ok)
+	}
+}
+
+func TestModelCapPersistenceAcrossReload(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acc := &Account{UID: "cap-u1", Realm: "cn", AccessToken: "t1", Enabled: true}
+	if _, _, err := pool.Import([]*Account{acc}); err != nil {
+		t.Fatal(err)
+	}
+
+	resetAt := time.Now().Unix() + 14*3600
+	pool.NoteModelCapCooldown("cap-u1", "deepseek-v4.1-flash", resetAt, 6004, true, "将在明天重置")
+
+	// Reload from disk to simulate restart.
+	reloaded, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := reloaded.Pick("cn", "deepseek-v4.1-flash", "s1", nil); !errors.Is(err, ErrNoAccount) {
+		t.Fatalf("expected capped model to stay paused after reload, got %v", err)
+	}
+	// Sibling model stays available on the same account.
+	picked, release, err := reloaded.Pick("cn", "glm-5.3-flash", "s1", nil)
+	if err != nil || picked.UID != "cap-u1" {
+		t.Fatalf("expected sibling model to stay available, got acc=%v err=%v", picked, err)
+	}
+	release()
+
+	// Re-importing the account must keep unexpired modelCaps.
+	if _, _, err := reloaded.Import([]*Account{{UID: "cap-u1", Realm: "cn", AccessToken: "t2", Enabled: true}}); err != nil {
+		t.Fatal(err)
+	}
+	views := reloaded.Views()
+	if len(views) != 1 || views[0].Status != "cooling" {
+		t.Fatalf("expected cooling status after re-import, got %+v", views)
+	}
+	if len(views[0].ModelCooldownDetails) != 1 {
+		t.Fatalf("expected 1 ModelCooldownDetail, got %+v", views[0].ModelCooldownDetails)
+	}
+	det := views[0].ModelCooldownDetails[0]
+	if det.Model != "deepseek-v4.1-flash" || det.Code != 6004 || !det.IsCap || det.ResetAt != resetAt {
+		t.Fatalf("unexpected ModelCooldownDetail: %+v", det)
+	}
+
+	// NoteSuccess clears persisted cap.
+	reloaded.NoteSuccess("cap-u1", "deepseek-v4.1-flash")
+	reloaded2, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	picked2, rel2, err := reloaded2.Pick("cn", "deepseek-v4.1-flash", "s1", nil)
+	if err != nil || picked2.UID != "cap-u1" {
+		t.Fatalf("expected model available after NoteSuccess and reload, got acc=%v err=%v", picked2, err)
+	}
+	rel2()
+}
+
+func TestParseRateLimitResetPrefersAdjacentOffset(t *testing.T) {
+	now := time.Date(2027, 1, 1, 13, 30, 0, 0, time.UTC).Unix()
+	want := time.Date(2027, 1, 2, 3, 52, 0, 0, time.UTC).Unix() // 2027-01-02 11:52:00 UTC+8
+	body := `{"requestTime":"2027-01-01 13:30:00 UTC+0","code":6004,"msg":"您的使用量已超出频率限制，将在 2027-01-02 11:52:00 UTC+8 重置"}`
+	if got := parseRateLimitResetAt(body, now); got != want {
+		t.Fatalf("expected UTC+8 adjacent offset epoch %d, got %d", want, got)
+	}
+}
+
+func TestClearModelCooldown(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := pool.Import([]*Account{{UID: "clr-u1", Realm: "cn", AccessToken: "t1", Enabled: true}}); err != nil {
+		t.Fatal(err)
+	}
+	resetAt := time.Now().Unix() + 3600
+	pool.NoteModelCapCooldown("clr-u1", "m1", resetAt, 6004, true, "cap")
+	pool.NoteModelCapCooldown("clr-u1", "m2", resetAt, 6004, true, "cap")
+
+	cleared, err := pool.ClearModelCooldown("clr-u1", "m1")
+	if err != nil || cleared != 1 {
+		t.Fatalf("expected cleared=1 err=nil, got %d %v", cleared, err)
+	}
+	if _, rel, err := pool.Pick("cn", "m1", "s1", nil); err != nil {
+		t.Fatalf("expected m1 available after clear, got %v", err)
+	} else {
+		rel()
+	}
+	if _, _, err := pool.Pick("cn", "m2", "s1", nil); !errors.Is(err, ErrNoAccount) {
+		t.Fatalf("expected m2 still paused, got %v", err)
+	}
+
+	// Clearing m1 must persist across reload; clearing all removes m2 too.
+	clearedAll, err := pool.ClearModelCooldown("clr-u1", "")
+	if err != nil || clearedAll != 1 {
+		t.Fatalf("expected clearedAll=1 err=nil, got %d %v", clearedAll, err)
+	}
+	reloaded, err := NewPool(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, rel, err := reloaded.Pick("cn", "m2", "s1", nil); err != nil {
+		t.Fatalf("expected m2 available after reload, got %v", err)
+	} else {
+		rel()
 	}
 }

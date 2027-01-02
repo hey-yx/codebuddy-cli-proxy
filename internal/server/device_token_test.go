@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"codebuddy-cli-proxy/internal/config"
-	"codebuddy-cli-proxy/internal/store"
+	"workbuddy2api-pure/internal/config"
+	"workbuddy2api-pure/internal/store"
 )
 
 func TestDeviceTokenEndToEndWithMockUpstream(t *testing.T) {
