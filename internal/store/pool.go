@@ -1924,10 +1924,7 @@ func (p *Pool) Refresh(ctx context.Context, uid string, force bool) (*Account, e
 
 	cfg := p.cfg.Snapshot()
 	if a.IsDesktopChannel() {
-		url := protocol.DesktopRefreshURL()
-		if ov := strings.TrimRight(strings.TrimSpace(cfg.CNChatUpstream), "/"); ov != "" {
-			url = ov + protocol.RefreshPath
-		}
+		url := protocol.DesktopRefreshURLWithOverride(cfg.DesktopUpstream)
 		hdr := protocol.BuildDesktopRefreshHeaders(protocol.DesktopRefreshHeaderParams{
 			Domain:       a.Domain,
 			UID:          a.UID,
@@ -2088,10 +2085,7 @@ func (p *Pool) FetchCredits(ctx context.Context, uid string) (*CreditSummary, er
 	desktop := a.IsDesktopChannel()
 	url := protocol.UpstreamBase(a.Realm, cfg.CNChatUpstream) + protocol.ResourceSummaryPath
 	if desktop {
-		url = protocol.DesktopBillingURL()
-		if ov := strings.TrimRight(strings.TrimSpace(cfg.CNChatUpstream), "/"); ov != "" {
-			url = ov + protocol.ResourceSummaryPath
-		}
+		url = protocol.DesktopBillingURLWithOverride(cfg.DesktopUpstream)
 	}
 
 	doCall := func(tok string) (*http.Response, []byte, error) {
@@ -2332,7 +2326,9 @@ func (p *Pool) Views() []AccountView {
 			turingMode = "error_100005"
 		}
 
-		preview := protocol.PreviewHeaders(protocol.ChatHeaderParams{
+		adapter := protocol.AdapterFor(a.AuthChannel, a.ProtocolRev, a.TuringChannel)
+		chanProf := adapter.Profile()
+		preview := adapter.PreviewHeaders(protocol.PreviewHeaderParams{
 			Realm:          a.Realm,
 			Domain:         a.Domain,
 			UID:            a.UID,
@@ -2344,6 +2340,8 @@ func (p *Pool) Views() []AccountView {
 			OS:             effOS,
 			Arch:           a.Arch,
 			NodeVersion:    p.NodeVersion(),
+			DeviceID:       a.DeviceID,
+			MachineID:      a.MachineID,
 			DeviceToken:    devTok,
 		})
 
@@ -2359,15 +2357,15 @@ func (p *Pool) Views() []AccountView {
 			EnterpriseID:      a.EnterpriseID,
 			DeviceID:          a.DeviceID,
 			DeviceName:        a.DeviceName,
-			ClientVersion:     fallbackStr(a.ClientVersion, protocol.CLIVersion),
-			ClientPlatform:    protocol.NormalizePlatform(a.ClientPlatform),
-			ClientProduct:     fallbackStr(a.ClientProduct, protocol.ClientProduct),
-			AuthRefreshSource: fallbackStr(a.AuthRefreshSource, "plugin"),
+			ClientVersion:     fallbackStr(a.ClientVersion, chanProf.Version),
+			ClientPlatform:    protocol.NormalizePlatform(fallbackStr(a.ClientPlatform, chanProf.DefaultClientPlatform)),
+			ClientProduct:     fallbackStr(a.ClientProduct, chanProf.ClientProduct),
+			AuthRefreshSource: fallbackStr(a.AuthRefreshSource, chanProf.AuthRefreshSource),
 			AuthChannel:       a.AuthChannel,
 			TuringChannel:     a.TuringChannel,
 			IsCLIChannel:      a.IsCLIChannel(),
-			OS:                fallbackStr(a.OS, "linux"),
-			Arch:              fallbackStr(a.Arch, "x64"),
+			OS:                fallbackStr(a.OS, chanProf.DefaultOS),
+			Arch:              fallbackStr(a.Arch, chanProf.DefaultArch),
 			ProtocolRev:       a.ProtocolRev,
 			ProxySlot:         a.ProxySlot,
 			ProxyURL:          a.ProxyURL,

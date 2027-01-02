@@ -491,10 +491,7 @@ func (s *Server) doUpstreamChat(ctx context.Context, acc *store.Account, cnOverr
 		if err != nil {
 			return nil, msgID, err
 		}
-		url := protocol.DesktopChatURL()
-		if ov := strings.TrimRight(strings.TrimSpace(cnOverride), "/"); ov != "" {
-			url = ov + protocol.ChatPath
-		}
+		url := protocol.DesktopChatURLWithOverride(s.cfg.Snapshot().DesktopUpstream)
 		hdr := protocol.BuildDesktopChatHeaders(protocol.DesktopChatHeaderParams{
 			Domain:         acc.Domain,
 			UID:            acc.UID,

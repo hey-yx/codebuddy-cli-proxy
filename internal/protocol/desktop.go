@@ -19,9 +19,28 @@ const (
 	DesktopNodeVer = "v22.21.1"
 )
 
+func desktopBaseURL(override string) string {
+	if ov := strings.TrimRight(strings.TrimSpace(override), "/"); ov != "" {
+		return ov
+	}
+	return DesktopOrigin
+}
+
 func DesktopChatURL() string    { return DesktopOrigin + ChatPath }
 func DesktopRefreshURL() string { return DesktopOrigin + RefreshPath }
 func DesktopBillingURL() string { return DesktopOrigin + ResourceSummaryPath }
+
+func DesktopChatURLWithOverride(override string) string {
+	return desktopBaseURL(override) + ChatPath
+}
+
+func DesktopRefreshURLWithOverride(override string) string {
+	return desktopBaseURL(override) + RefreshPath
+}
+
+func DesktopBillingURLWithOverride(override string) string {
+	return desktopBaseURL(override) + ResourceSummaryPath
+}
 
 // BuildDesktopChatBody mirrors the WorkBuddy desktop outbound body: no CLI
 // harness fields, stream_options.include_usage, a leading system message, and
@@ -223,7 +242,6 @@ func BuildDesktopRefreshHeaders(p DesktopRefreshHeaderParams) http.Header {
 		h.Set("X-User-Id", uid)
 	}
 	h.Set("X-Domain", domain)
-	h.Set("X-Product", "SaaS")
 	if ent := SanitizeHeader(p.EnterpriseID); ent != "" {
 		h.Set("X-Enterprise-Id", ent)
 		h.Set("X-Tenant-Id", ent)
@@ -271,4 +289,12 @@ func BuildDesktopBillingHeaders(p DesktopBillingHeaderParams) http.Header {
 	}
 	applyDesktopDeviceHeaders(h, p.DeviceID, p.MachineID)
 	return h
+}
+
+// PreviewDesktopHeaders returns a redacted snapshot of desktop chat headers
+// for the dashboard inspector drawer.
+func PreviewDesktopHeaders(p DesktopChatHeaderParams) map[string]string {
+	cp := p
+	cp.AccessToken = redactSecret(cp.AccessToken)
+	return headersToPreviewMap(BuildDesktopChatHeaders(cp))
 }

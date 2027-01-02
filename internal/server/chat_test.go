@@ -260,7 +260,8 @@ func newChatTestServer(t *testing.T, upstreamURL string, accs []*store.Account) 
 		t.Fatal(err)
 	}
 	if _, err := cfg.UpdateSettings(config.SettingsPatch{
-		CNChatUpstream: &upstreamURL,
+		CNChatUpstream:  &upstreamURL,
+		DesktopUpstream: &upstreamURL,
 	}); err != nil {
 		t.Fatal(err)
 	}

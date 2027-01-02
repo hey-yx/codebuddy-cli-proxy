@@ -256,30 +256,12 @@ func pickFromLayers(layers []map[string]any, keys ...string) string {
 	return ""
 }
 
-func isCLIChannelToken(raw string) bool {
-	s := strings.ToLower(strings.TrimSpace(raw))
-	if s == "" {
-		return false
-	}
-	return s == "cli" ||
-		strings.HasPrefix(s, "cli-") ||
-		strings.HasPrefix(s, "cli_") ||
-		strings.HasSuffix(s, "-cli") ||
-		strings.HasSuffix(s, "_cli")
-}
-
 // IsCLIChannel reports whether the account originated from a CLI authorization/protocol channel.
 func (a *Account) IsCLIChannel() bool {
 	if a == nil {
 		return false
 	}
-	if strings.Contains(strings.ToLower(strings.TrimSpace(a.AuthChannel)), "cli") {
-		return true
-	}
-	if strings.Contains(strings.ToLower(strings.TrimSpace(a.ProtocolRev)), "cli") {
-		return true
-	}
-	return isCLIChannelToken(a.TuringChannel)
+	return protocol.ResolveChannel(a.AuthChannel, a.ProtocolRev, a.TuringChannel).RequiresDeviceToken
 }
 
 // IsDesktopChannel reports whether the account was authorized through the
@@ -288,15 +270,7 @@ func (a *Account) IsDesktopChannel() bool {
 	if a == nil {
 		return false
 	}
-	ch := strings.ToLower(strings.TrimSpace(a.AuthChannel))
-	if ch == "workbuddy" || ch == "desktop" || strings.Contains(ch, "desktop") {
-		return true
-	}
-	rev := strings.ToLower(strings.TrimSpace(a.ProtocolRev))
-	if strings.Contains(rev, "desktop") || strings.HasPrefix(rev, "workbuddy") {
-		return true
-	}
-	return false
+	return !protocol.ResolveChannel(a.AuthChannel, a.ProtocolRev, a.TuringChannel).RequiresDeviceToken
 }
 
 func isOSPlatformName(raw string) bool {
@@ -685,7 +659,15 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 			entID = claims.EnterpriseID
 		}
 
+		protocolRev := pickFromLayers(layers, "protocolRev", "protocol_rev")
+		turingChannel := strings.TrimSpace(pickFromLayers(layers, "turingChannel", "turing_channel"))
+		authChannel := parseAuthChannel(layers, protocolRev)
+		chanProf := protocol.ResolveChannel(authChannel, protocolRev, turingChannel)
+
 		platRaw := pickFromLayers(layers, "clientPlatform", "client_platform", "os", "clientOs", "client_os")
+		if platRaw == "" {
+			platRaw = chanProf.DefaultClientPlatform
+		}
 		plat := protocol.NormalizePlatform(platRaw)
 		osRaw := pickFromLayers(layers, "os", "clientOs", "client_os")
 		if osRaw == "" {
@@ -694,15 +676,15 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 		arch := protocol.StainlessArch(pickFromLayers(layers, "arch", "clientArch", "client_arch"))
 		cliVer := pickFromLayers(layers, "clientVersion", "client_version", "ideVersion")
 		if cliVer == "" {
-			cliVer = protocol.CLIVersion
+			cliVer = chanProf.Version
 		}
 		cliProd := pickFromLayers(layers, "clientProduct", "client_product")
 		if cliProd == "" {
-			cliProd = protocol.ClientProduct
+			cliProd = chanProf.ClientProduct
 		}
 		refreshSrc := pickFromLayers(layers, "authRefreshSource", "auth_refresh_source")
 		if refreshSrc == "" {
-			refreshSrc = "plugin"
+			refreshSrc = chanProf.AuthRefreshSource
 		}
 
 		nickname := pickFromLayers(layers, "nickname", "email")
@@ -716,7 +698,6 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 			}
 		}
 
-		protocolRev := pickFromLayers(layers, "protocolRev", "protocol_rev")
 		a := &Account{
 			UID:               uid,
 			Nickname:          nickname,
@@ -730,8 +711,8 @@ func ParseImportPayload(raw []byte) ([]*Account, []string, error) {
 			DeviceName:        pickFromLayers(layers, "deviceName", "device_name"),
 			MachineID:         pickFromLayers(layers, "machineId", "machine_id"),
 			DeviceToken:       pickFromLayers(layers, "deviceToken", "device_token"),
-			TuringChannel:     strings.TrimSpace(pickFromLayers(layers, "turingChannel", "turing_channel")),
-			AuthChannel:       parseAuthChannel(layers, protocolRev),
+			TuringChannel:     turingChannel,
+			AuthChannel:       authChannel,
 			ClientVersion:     cliVer,
 			ClientPlatform:    plat,
 			ClientProduct:     cliProd,

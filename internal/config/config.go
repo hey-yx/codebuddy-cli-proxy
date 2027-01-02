@@ -87,6 +87,7 @@ type Config struct {
 	QueueMaxSize            int                 `json:"queueMaxSize"`
 	RestrictionHoldSeconds  int                 `json:"restrictionHoldSeconds"`
 	CNChatUpstream          string              `json:"cnChatUpstream,omitempty"`
+	DesktopUpstream         string              `json:"desktopUpstream,omitempty"`
 	DeviceTokenFile         string              `json:"deviceTokenFile,omitempty"`
 	DeviceTokenIntl         bool                `json:"deviceTokenIntl,omitempty"`
 	DeviceTokenFeeders      []DeviceTokenFeeder `json:"deviceTokenFeeders,omitempty"`
@@ -150,6 +151,9 @@ func Load(dataDir string) (*Manager, bool, error) {
 	}
 	if envCN := Env("WBP_CN_CHAT_UPSTREAM", "CCP_CN_CHAT_UPSTREAM"); envCN != "" {
 		m.cfg.CNChatUpstream = strings.TrimRight(envCN, "/")
+	}
+	if envDesktop := Env("WBP_DESKTOP_UPSTREAM", "CCP_DESKTOP_UPSTREAM"); envDesktop != "" {
+		m.cfg.DesktopUpstream = strings.TrimRight(envDesktop, "/")
 	}
 	if envDTFile := Env("WBP_DEVICE_TOKEN_FILE", "CCP_DEVICE_TOKEN_FILE"); envDTFile != "" {
 		m.cfg.DeviceTokenFile = envDTFile
@@ -234,6 +238,7 @@ func normalizeConfig(cfg Config) Config {
 		cfg.ProxySlots = []ProxySlot{}
 	}
 	cfg.CNChatUpstream = strings.TrimRight(strings.TrimSpace(cfg.CNChatUpstream), "/")
+	cfg.DesktopUpstream = strings.TrimRight(strings.TrimSpace(cfg.DesktopUpstream), "/")
 	cfg.DeviceTokenFile = strings.TrimSpace(cfg.DeviceTokenFile)
 	cfg.DefaultFeeder = strings.TrimSpace(cfg.DefaultFeeder)
 	cfg.UpdateProxySlot = strings.TrimSpace(cfg.UpdateProxySlot)
@@ -616,6 +621,7 @@ type SettingsPatch struct {
 	QueueMaxSize            *int                 `json:"queueMaxSize,omitempty"`
 	RestrictionHoldSeconds  *int                 `json:"restrictionHoldSeconds,omitempty"`
 	CNChatUpstream          *string              `json:"cnChatUpstream,omitempty"`
+	DesktopUpstream         *string              `json:"desktopUpstream,omitempty"`
 	DeviceTokenFile         *string              `json:"deviceTokenFile,omitempty"`
 	DeviceTokenIntl         *bool                `json:"deviceTokenIntl,omitempty"`
 	DeviceTokenFeeders      *[]DeviceTokenFeeder `json:"deviceTokenFeeders,omitempty"`
@@ -685,6 +691,13 @@ func (m *Manager) UpdateSettings(p SettingsPatch) (Config, error) {
 			return Config{}, errors.New("CNChatUpstream 须为 https:// 地址")
 		}
 		m.cfg.CNChatUpstream = u
+	}
+	if p.DesktopUpstream != nil {
+		u := strings.TrimRight(strings.TrimSpace(*p.DesktopUpstream), "/")
+		if u != "" && !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://127.0.0.1") && !strings.HasPrefix(u, "http://localhost") {
+			return Config{}, errors.New("DesktopUpstream 须为 https:// 地址")
+		}
+		m.cfg.DesktopUpstream = u
 	}
 	if p.DeviceTokenFile != nil {
 		fp := strings.TrimSpace(*p.DeviceTokenFile)
